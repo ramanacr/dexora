@@ -9,7 +9,45 @@ concurrency:
   group: android-p0-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  fixture:
+  static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        repeat: [1, 2]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: python3 -m unittest discover -s tests -v
+      - name: Install build-only toolchain
+        run: bash scripts/android-setup.sh static
+      - name: Build and verify original, control, and patched APK
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 -m dexora.pipeline --sdk "$ANDROID_HOME" --apktool-jar "$RUNNER_TEMP/dexora-tools/apktool.jar" --output out-ci 2>&1 | tee evidence/pipeline.log
+      - name: Upload static evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dexora-static-${{ matrix.repeat }}
+          path: |
+            evidence/
+            out-ci/report.json
+          if-no-files-found: warn
+          retention-days: 14
+  compare-static:
+    needs: static
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dexora-static-*
+          path: repeats
+      - run: python3 scripts/compare-evidence.py repeats --static
+  runtime:
+    needs: compare-static
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     strategy:
@@ -18,55 +56,29 @@ jobs:
         repeat: [1, 2]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - name: Unit checks
-        run: python3 -m unittest discover -s tests -v
-      - name: Install pinned fixture toolchain
+      - run: bash scripts/android-setup.sh runtime
+      - name: Install emulator host dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libpulse0 libnss3 libx11-6 libxcomposite1 libxcursor1 libxi6 libxtst6 libxrandr2 libxrender1 libgl1 libegl1 libgbm1 libdbus-1-3 libasound2t64 libxcb-cursor0 libxkbcommon-x11-0
+          ldd "$ANDROID_HOME/emulator/emulator" | tee evidence/emulator-ldd.txt
+      - name: Enable and verify KVM
         shell: bash
         run: |
-          set -euo pipefail
-          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
-          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
-          export JAVA_HOME="$JAVA_HOME_17_X64"
-          export PATH="$JAVA_HOME/bin:$PATH"
-          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          mkdir -p "$sdk"
-          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
-          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
-          cli="$sdk/cmdline-tools/latest/bin"
-          if [ ! -x "$cli/sdkmanager" ]; then
-            cli="$(find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f 2>/dev/null | sort -V | tail -1 || true)"
-            cli="${cli%/sdkmanager}"
-          fi
-          if [ -z "$cli" ] || [ ! -x "$cli/sdkmanager" ]; then
-            zip="$RUNNER_TEMP/android-commandline.zip"
-            curl --fail --location --retry 3 --output "$zip" https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip
-            echo "4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583  $zip" | sha256sum --check
-            mkdir -p "$sdk/cmdline-tools"
-            unzip -q "$zip" -d "$RUNNER_TEMP/dexora-cli"
-            mv "$RUNNER_TEMP/dexora-cli/cmdline-tools" "$sdk/cmdline-tools/dexora-15859902"
-            cli="$sdk/cmdline-tools/dexora-15859902/bin"
-          fi
-          echo "$cli" >> "$GITHUB_PATH"
-          "$cli/sdkmanager" --sdk_root="$sdk" "platforms;android-35" "build-tools;35.0.0" "platform-tools" "emulator" "system-images;android-35;default;x86_64"
-          mkdir -p "$RUNNER_TEMP/dexora-tools"
-          jar="$RUNNER_TEMP/dexora-tools/apktool.jar"
-          curl --fail --location --retry 3 --output "$jar" https://github.com/iBotPeaches/Apktool/releases/download/v2.12.1/apktool_2.12.1.jar
-          echo "66cf4524a4a45a7f56567d08b2c9b6ec237bcdd78cee69fd4a59c8a0243aeafa  $jar" | sha256sum --check
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
+          set -euxo pipefail
+          if [ ! -c /dev/kvm ]; then sudo modprobe kvm; sudo modprobe kvm_intel || sudo modprobe kvm_amd; fi
+          test -c /dev/kvm
+          sudo chmod 0666 /dev/kvm
+          ls -l /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
-      - name: Build, patch and verify fixture
-        shell: bash
+          "$ANDROID_HOME/emulator/emulator" -accel-check 2>&1 | tee evidence/accel-check.txt
+      - name: Run dedicated emulator verification
         run: bash scripts/android-ci.sh
-      - name: Upload verification evidence only
+      - name: Upload runtime evidence only
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: dexora-p0-evidence-${{ matrix.repeat }}
+          name: dexora-runtime-${{ matrix.repeat }}
           path: |
             evidence/
             out-ci/report.json
@@ -74,14 +86,13 @@ jobs:
             out-ci/*.xml
           if-no-files-found: warn
           retention-days: 14
-  compare:
-    needs: fixture
+  compare-runtime:
+    needs: runtime
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - uses: actions/download-artifact@v4
         with:
-          pattern: dexora-p0-evidence-*
+          pattern: dexora-runtime-*
           path: repeats
       - run: python3 scripts/compare-evidence.py repeats

@@ -2,17 +2,17 @@ import json
 import sys
 from pathlib import Path
 
-def compare(root):
+def compare(root, runtime=True):
     files=sorted(Path(root).rglob('report.json'))
     if len(files)!=2:
         raise SystemExit(f'Expected two independent reports, found {len(files)}')
     reports=[json.loads(f.read_text()) for f in files]
     for r in reports:
-        if r.get('status')!='PASS' or r.get('runtime')!='PASS':
+        if (r.get('status'),r.get('runtime')) != (('PASS','PASS') if runtime else ('STATIC_PASS_RUNTIME_NOT_RUN','NOT_RUN')):
             raise SystemExit('Integration or runtime did not pass')
         for stage in ('original','roundtrip','patched'):
             s=r['stages'][stage]
-            if s.get('ui_smoke')!='PASS' or not s.get('font_readback'):
+            if runtime and (s.get('ui_smoke')!='PASS' or not s.get('font_readback')):
                 raise SystemExit(f'Missing runtime evidence: {stage}')
         for stage in ('roundtrip','patched'):
             if r['stages'][stage].get('decoded_postconditions')!='PASS':
@@ -29,4 +29,4 @@ def compare(root):
     print('PASS: two clean fixture integrations; matching decoded semantic fingerprints')
 
 if __name__=='__main__':
-    compare(sys.argv[1])
+    compare(sys.argv[1], runtime='--static' not in sys.argv[2:])
