@@ -13,3 +13,5 @@ The runner builds an original APK, unchanged roundtrip control and patched APK. 
 Actual APK integration remains unverified. No APKs or keys are distributed.
 
 See AGENTS.md and docs/ARCHITECTURE.md. Trademark clearance remains pending.
+
+CI integration uses a dedicated API 35 emulator with font scale fixed at 1.0. For manual runtime checks, configure font scale 1.0 on the dedicated emulator only. A fixture accessibility readback reports actual TextView pixels; the external verifier independently computes expected pixels from ADB density. Screenshots and XML are evidence, not production APKs. See docs/P0-INTEGRATION.md.

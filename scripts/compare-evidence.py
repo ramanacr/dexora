@@ -1,0 +1,32 @@
+import json
+import sys
+from pathlib import Path
+
+def compare(root):
+    files=sorted(Path(root).rglob('report.json'))
+    if len(files)!=2:
+        raise SystemExit(f'Expected two independent reports, found {len(files)}')
+    reports=[json.loads(f.read_text()) for f in files]
+    for r in reports:
+        if r.get('status')!='PASS' or r.get('runtime')!='PASS':
+            raise SystemExit('Integration or runtime did not pass')
+        for stage in ('original','roundtrip','patched'):
+            s=r['stages'][stage]
+            if s.get('ui_smoke')!='PASS' or not s.get('font_readback'):
+                raise SystemExit(f'Missing runtime evidence: {stage}')
+        for stage in ('roundtrip','patched'):
+            if r['stages'][stage].get('decoded_postconditions')!='PASS':
+                raise SystemExit(f'Missing static evidence: {stage}')
+        if r['stages']['roundtrip']['semantic_sha256']==r['stages']['patched']['semantic_sha256']:
+            raise SystemExit('Expected a semantic change')
+    for stage in ('roundtrip','patched'):
+        hashes=[r['stages'][stage]['semantic_sha256'] for r in reports]
+        if hashes[0]!=hashes[1]:
+            raise SystemExit(f'Non-reproducible decoded contents: {stage}')
+        print(stage, hashes[0])
+    if reports[0]['tools']!=reports[1]['tools']:
+        raise SystemExit('Tool provenance differs between repeats')
+    print('PASS: two clean fixture integrations; matching decoded semantic fingerprints')
+
+if __name__=='__main__':
+    compare(sys.argv[1])

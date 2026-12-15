@@ -1,0 +1,65 @@
+name: P0 Android integration
+on:
+  pull_request:
+    paths: ['dexora/**', 'fixture/**', 'tests/**', '.github/workflows/android.yml', 'scripts/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-p0-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        repeat: [1, 2]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Unit checks
+        run: python3 -m unittest discover -s tests -v
+      - name: Install pinned fixture toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools" "emulator" "system-images;android-35;default;x86_64"
+          mkdir -p "$RUNNER_TEMP/dexora-tools"
+          jar="$RUNNER_TEMP/dexora-tools/apktool.jar"
+          curl --fail --location --retry 3 --output "$jar" https://github.com/iBotPeaches/Apktool/releases/download/v2.12.1/apktool_2.12.1.jar
+          echo "66cf4524a4a45a7f56567d08b2c9b6ec237bcdd78cee69fd4a59c8a0243aeafa  $jar" | sha256sum --check
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Build, patch and verify fixture
+        shell: bash
+        run: bash scripts/android-ci.sh
+      - name: Upload verification evidence only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dexora-p0-evidence-${{ matrix.repeat }}
+          path: |
+            evidence/
+            out-ci/report.json
+            out-ci/*.png
+            out-ci/*.xml
+          if-no-files-found: warn
+          retention-days: 14
+  compare:
+    needs: fixture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dexora-p0-evidence-*
+          path: repeats
+      - run: python3 scripts/compare-evidence.py repeats

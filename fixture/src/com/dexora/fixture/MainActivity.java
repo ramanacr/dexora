@@ -17,6 +17,7 @@ public final class MainActivity extends Activity {
         boolean large = useLargeText();
         mode.setText(large ? "MODE: LARGE" : "MODE: DEFAULT");
         mode.setTextSize(large ? 24 : 14);
+        mode.setContentDescription("DEXORA_TEXT_SIZE_PX=" + mode.getTextSize());
         layout.addView(mode);
         TextView regression = new TextView(this);
         regression.setText("UNCHANGED: READY");
