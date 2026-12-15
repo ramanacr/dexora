@@ -1,0 +1,98 @@
+"""Build our own fixture, decode, patch, reconstruct, sign and verify.
+No third-party APK input is accepted. Use a dedicated emulator, never a personal device.
+"""
+import argparse, json, os, shutil, subprocess, tempfile, time, zipfile
+from pathlib import Path
+import xml.etree.ElementTree as ET
+from . import core
+
+ROOT=Path(__file__).resolve().parents[1]
+PASSWORD='dexora-fixture-only'
+
+def run(args, *, capture=False):
+    args=[str(a) for a in args]
+    print('>', ' '.join(args), flush=True)
+    return subprocess.run(args,check=True,text=True,capture_output=capture,timeout=180).stdout
+
+def binary(folder,name):
+    p=folder/(name+('.exe' if os.name=='nt' else ''))
+    if not p.is_file(): raise FileNotFoundError(p)
+    return p
+
+def java_jar(path): return ['java','-jar',path]
+
+def runtime(adb, serial, apk, patched):
+    prefix=[adb,'-s',serial]
+    run(prefix+['install','-r',apk]); run(prefix+['shell','am','force-stop',core.PACKAGE])
+    run(prefix+['shell','am','start','-W','-n',core.PACKAGE+'/.MainActivity'])
+    expected={core.NEW_NAME if patched else core.OLD_NAME,'MODE: LARGE' if patched else 'MODE: DEFAULT','UNCHANGED: READY'}
+    for _ in range(5):
+        run(prefix+['shell','uiautomator','dump','/sdcard/dexora-window.xml'])
+        xml=run(prefix+['exec-out','cat','/sdcard/dexora-window.xml'],capture=True)
+        if expected <= {n.get('text') for n in ET.fromstring(xml).iter('node')}: return
+        time.sleep(1)
+    raise RuntimeError('UI assertions failed: '+str(expected))
+
+def main(argv=None):
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--sdk',default=os.getenv('ANDROID_SDK_ROOT') or os.getenv('ANDROID_HOME'))
+    parser.add_argument('--apktool-jar',required=True,type=Path)
+    parser.add_argument('--build-tools',default='35.0.0'); parser.add_argument('--platform',default='35')
+    parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--emulator',help='Explicit emulator serial, e.g. emulator-5554')
+    a=parser.parse_args(argv)
+    out=a.output.resolve(); out.mkdir(parents=True,exist_ok=False)
+    report={'status':'FAILED_OR_INCOMPLETE','stages':{},'tools':{'build_tools':a.build_tools,'platform':a.platform},'runtime':'NOT_RUN','phase':'preflight'}
+    def record():
+        tmp=out/'report.json.tmp'
+        tmp.write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
+        tmp.replace(out/'report.json')
+    record()
+    try:
+        core.require(a.sdk,'Android SDK path required')
+        if a.emulator:
+            core.require(a.emulator.startswith('emulator-') and a.emulator[9:].isdigit(),'Only dedicated emulator serials accepted')
+        sdk=Path(a.sdk).resolve(); bt=sdk/'build-tools'/a.build_tools; android=sdk/'platforms'/('android-'+a.platform)/'android.jar'
+        aapt=binary(bt,'aapt2'); align=binary(bt,'zipalign'); d8=bt/'lib'/'d8.jar'; signer=bt/'lib'/'apksigner.jar'; apktool=a.apktool_jar.resolve()
+        for p in (android,d8,signer,apktool): core.require(p.is_file(),f'Missing tool: {p}')
+        for name in ('java','javac','keytool'): core.require(shutil.which(name),f'Missing tool: {name}')
+        if a.emulator:
+            adb=binary(sdk/'platform-tools','adb')
+        report['tools'].update(apktool_sha256=core.sha256(apktool),apktool_version=run(java_jar(apktool)+['--version'],capture=True).strip())
+        report['phase']='build'; record()
+        with tempfile.TemporaryDirectory(prefix='dexora-') as temp:
+            w=Path(temp); classes=w/'classes'; classes.mkdir(); dex=w/'dex'; dex.mkdir(); key=w/'fixture.p12'
+            run(['keytool','-genkeypair','-keystore',key,'-storetype','PKCS12','-storepass',PASSWORD,'-keypass',PASSWORD,'-alias','fixture','-keyalg','RSA','-keysize','2048','-validity','365','-dname','CN=Dexora Fixture Only'])
+            def sign(unsigned,dest):
+                aligned=w/(dest.stem+'-aligned.apk'); run([align,'-f','4',unsigned,aligned])
+                run(java_jar(signer)+['sign','--ks',key,'--ks-key-alias','fixture','--ks-pass','pass:'+PASSWORD,'--key-pass','pass:'+PASSWORD,'--out',dest,aligned])
+                run(java_jar(signer)+['verify','--verbose',dest]); run([align,'-c','4',dest])
+                return core.inventory(dest)
+            run([aapt,'compile','--dir',ROOT/'fixture/res','-o',w/'resources.zip'])
+            run([aapt,'link','-I',android,'--manifest',ROOT/'fixture/AndroidManifest.xml','-o',w/'unsigned.apk',w/'resources.zip'])
+            run(['javac','--release','8','-classpath',android,'-d',classes,*sorted((ROOT/'fixture/src').rglob('*.java'))])
+            run(['java','-cp',d8,'com.android.tools.r8.D8','--debug','--lib',android,'--min-api','23','--output',dex,*sorted(classes.rglob('*.class'))])
+            with zipfile.ZipFile(w/'unsigned.apk','a',compression=zipfile.ZIP_DEFLATED) as z: z.write(dex/'classes.dex','classes.dex')
+            original=out/'original.apk'; report['stages']['original']=sign(w/'unsigned.apk',original); record()
+            def decode(apk,directory): run(java_jar(apktool)+['d','-f','-o',directory,apk])
+            for name,patched in [('roundtrip',False),('patched',True)]:
+                decoded=w/name; decode(original,decoded); m=core.apply(decoded,apply_patch=patched)
+                expected_snapshot=core.content_snapshot(decoded)
+                unsigned=w/(name+'-unsigned.apk'); run(java_jar(apktool)+['b',decoded,'-o',unsigned])
+                dest=out/(name+'.apk'); report['stages'][name]=sign(unsigned,dest)
+                check=w/(name+'-check'); decode(dest,check); core.verify(check,m,patched)
+                core.require(core.content_snapshot(check)==expected_snapshot,'Unexpected decoded smali or resource difference')
+                report['stages'][name]['decoded_postconditions']='PASS'; report['stages'][name]['decoded_content_files']=len(expected_snapshot); record()
+            if a.emulator:
+                report['phase']='runtime'; record()
+                for name in ('original','roundtrip','patched'):
+                    runtime(adb,a.emulator,out/(name+'.apk'),name=='patched')
+                    report['stages'][name]['ui_smoke']='PASS'; record()
+                report['runtime']='PASS'
+            report['status']='PASS' if report['runtime']=='PASS' else 'STATIC_PASS_RUNTIME_NOT_RUN'
+            report['phase']='complete'
+    except Exception as e:
+        report['error']=str(e); report['error_type']=type(e).__name__; raise
+    finally: record()
+
+if __name__=='__main__': main()
