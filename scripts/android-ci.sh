@@ -7,7 +7,16 @@ sdkmanager --list_installed | tee evidence/sdk-packages.txt
 java -version 2>&1 | tee evidence/java-version.txt
 adb version 2>&1 | tee evidence/adb-version.txt
 emulator -version 2>&1 | tee evidence/emulator-version.txt
+export ANDROID_USER_HOME="$RUNNER_TEMP/dexora-android"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+unset ANDROID_SDK_HOME ANDROID_EMULATOR_HOME
+mkdir -p "$ANDROID_AVD_HOME"
 avdmanager create avd --force --name dexora-ci --package 'system-images;android-35;default;x86_64' <<< no
+avdmanager list avd
+ls -la "$ANDROID_AVD_HOME"
+test -f "$ANDROID_AVD_HOME/dexora-ci.ini"
+emulator -list-avds | tee evidence/avd-list.txt
+grep -Fx dexora-ci evidence/avd-list.txt
 emulator -avd dexora-ci -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -gpu swiftshader_indirect > evidence/emulator.log 2>&1 &
 emu_pid=$!
 cleanup() {
@@ -17,7 +26,12 @@ cleanup() {
   kill "$emu_pid" 2>/dev/null || true
 }
 trap cleanup EXIT
-timeout 180 adb -s emulator-5554 wait-for-device
+for i in $(seq 1 90); do
+  kill -0 "$emu_pid" || { cat evidence/emulator.log; exit 1; }
+  if timeout 2 adb -s emulator-5554 get-state 2>/dev/null | grep -Fxq device; then break; fi
+  sleep 2
+done
+timeout 10 adb -s emulator-5554 wait-for-device
 booted=0
 for i in $(seq 1 120); do
   if [ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; then booted=1; break; fi
