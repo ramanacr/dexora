@@ -11,3 +11,5 @@ Dependency inventory (preliminary, not full legal audit):
 - GitHub hosted runner image and SDK packages may change; do not claim fully hermetic build.
 
 P0 GO/NO-GO requires completed CI, evidence review and full dependency audit plus owner approval. No arbitrary third-party APKs in scope.
+
+CI attempt 49615734021: both unit checks passed; SDK installation failed because sdkmanager was absent from PATH. No APK stage executed. Corrected discovery to use the SDK's command-line tools directory and checksum-verified official Google fallback (15859902; https://developer.android.com/studio#command-line-tools-only). Retry required.
