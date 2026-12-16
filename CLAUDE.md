@@ -5,7 +5,7 @@ Repository: https://github.com/ramanacr/dexora
 Active branch: `feature/p0-foundation`
 Pull request: #1 — https://github.com/ramanacr/dexora/pull/1
 Target branch: `main`
-Latest audit checkpoint: `7ee0eb499924e1e671372eec2e875f695038d392` (docs-only; re-query before acting)
+Latest substantive audit checkpoint before this handoff-only update: `6163f81a26a5bc7dee87073db9c9a5e53ec89f29` (re-query the actual branch head before acting)
 
 ## Role and decision authority
 
@@ -31,7 +31,7 @@ Hard boundaries:
 
 ## Current project state
 
-PR #1 is open and marked draft. Base is `main`; head is `feature/p0-foundation`. The latest audit checkpoint is `7ee0eb499924e1e671372eec2e875f695038d392`. Re-query GitHub before acting; this SHA and CI state may have changed.
+PR #1 is open and marked draft. Base is `main`; head is `feature/p0-foundation`. The latest substantive audit checkpoint before this handoff-only update is `6163f81a26a5bc7dee87073db9c9a5e53ec89f29`. Re-query GitHub before acting; this SHA and CI state may have changed.
 
 Issues #2 and #3 were closed. Issue #4 remains open:
 https://github.com/ramanacr/dexora/issues/4
@@ -105,11 +105,14 @@ Commit cadence:
 
 ## Current next action
 
-Refresh the exact current head and issue #4 discussion. Obtain a defensible Expat licensing disposition and continue per-binary AAPT/AAPT2/framework native dependency/version/notice provenance review. Do not merge while P0-D remains unresolved.
+First verify the revised CI gate on the workflow-change commits and the following docs-only checkpoint (the changes gate should pass while expensive jobs are skipped). Then obtain a defensible Expat licensing disposition and continue per-binary AAPT/AAPT2/framework native dependency/version/notice provenance review. Do not merge while P0-D remains unresolved.
 
 ## CI trigger efficiency
 
-- The Android integration workflow is path-filtered to project code, fixture, tests, scripts and its own workflow file. Keep documentation-only commits (including `CLAUDE.md`) from starting emulator/build jobs.
-- The unit workflow is also path-filtered to `dexora/**`, `fixture/**`, `tests/**`, `scripts/**` and `.github/workflows/unit.yml` on both push and pull request. Keep `workflow_dispatch` available for deliberate manual runs.
-- When changing CI triggers, verify both workflows' path filters and confirm docs-only commits create no new runs. A workflow-file change itself must trigger the workflow being changed.
-- Avoid running expensive CI for memory/handoff-only commits. Do not skip tests for code, test, fixture, script or relevant workflow changes.
+- Both workflows run on pushes to branches and on pull-request opened/reopened/ready-for-review events targeting main. They do not use pull_request synchronize; each subsequent branch update is handled by its push event.
+- The lightweight changes job compares the push before-SHA to the pushed head, or the PR base-SHA to head when the PR is first opened. This avoids the whole-PR three-dot path-filter behavior that caused docs-only commits to retrigger full CI.
+- Unit-relevant paths: `dexora/**`, `fixture/**`, `tests/**`, `scripts/**`, and `.github/workflows/unit.yml`.
+- Android-relevant paths: `dexora/**`, `fixture/**`, `tests/**`, `scripts/**`, and `.github/workflows/android.yml`.
+- For docs-only pushes, the small changes job still runs and passes; the expensive unit matrix and Android build/emulator jobs are skipped. Do not claim the workflow itself is absent.
+- Keep `workflow_dispatch` as an explicit full run. A workflow-file change itself must trigger the corresponding pipeline.
+- Verify this behavior from actual workflow jobs after a docs-only checkpoint. Do not skip tests for code, test, fixture, script or relevant workflow changes.
