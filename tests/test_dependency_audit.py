@@ -25,7 +25,15 @@ class DependencyAuditTests(unittest.TestCase):
             with patch.object(audit, "APKTOOL_SHA256", hashlib.sha256(jar.read_bytes()).hexdigest()):
                 report = audit.archive_inventory(jar)
             self.assertEqual(report["notice_paths"], ["META-INF/LICENSE"])
+            self.assertEqual(report["dependency_metadata"]["META-INF/LICENSE"], "fixture")
+            self.assertEqual(report["entries"][0]["git_blob_sha1"], hashlib.sha1(b"blob 7\0fixture", usedforsecurity=False).hexdigest())
             self.assertEqual(report["class_namespaces"], {"com/test/foo": 1})
+
+    def test_prebuilt_source_match_fails_closed(self):
+        entries = [{"path": path, "git_blob_sha1": h} for path, h in audit.PREBUILT_GIT_BLOBS.items()]
+        self.assertEqual(audit.verify_prebuilt_source({"entries": entries})["status"], "MATCH")
+        with self.assertRaises(ValueError):
+            audit.verify_prebuilt_source({"entries": entries[:-1]})
 
     def test_bom_requires_cli_and_complete_coordinates(self):
         with self.assertRaises(ValueError):

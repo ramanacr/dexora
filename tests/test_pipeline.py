@@ -41,6 +41,19 @@ class PreflightTests(unittest.TestCase):
         run.assert_not_called()
         self.assertEqual(self.report()['phase'], 'preflight')
 
+    def test_unverified_apktool_is_rejected_before_execution(self):
+        sdk = self.root / 'sdk'
+        for name in ('platforms/android-35/android.jar', 'build-tools/35.0.0/lib/d8.jar', 'build-tools/35.0.0/lib/apksigner.jar'):
+            f = sdk / name
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(b'fixture')
+        (self.root / 'missing.jar').write_bytes(b'unverified')
+        with patch.object(pipeline, 'binary', return_value=self.root / 'unused'), patch.object(pipeline, 'run') as run:
+            with self.assertRaisesRegex(core.Rejected, 'Unverified Apktool'):
+                pipeline.main(self.args + ['--sdk', str(sdk)])
+        run.assert_not_called()
+        self.assertEqual(self.report()['phase'], 'preflight')
+
     def test_existing_output_is_preserved(self):
         self.out.mkdir()
         previous = self.out / 'report.json'

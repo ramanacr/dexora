@@ -8,6 +8,7 @@ from . import core
 
 ROOT=Path(__file__).resolve().parents[1]
 PASSWORD='dexora-fixture-only'
+APKTOOL_SHA256='66cf4524a4a45a7f56567d08b2c9b6ec237bcdd78cee69fd4a59c8a0243aeafa'
 
 def run(args, *, capture=False):
     args=[str(a) for a in args]
@@ -83,6 +84,7 @@ def main(argv=None):
         sdk=Path(a.sdk).resolve(); bt=sdk/'build-tools'/a.build_tools; android=sdk/'platforms'/('android-'+a.platform)/'android.jar'
         aapt=binary(bt,'aapt2'); align=binary(bt,'zipalign'); d8=bt/'lib'/'d8.jar'; signer=bt/'lib'/'apksigner.jar'; apktool=a.apktool_jar.resolve()
         for p in (android,d8,signer,apktool): core.require(p.is_file(),f'Missing tool: {p}')
+        core.require(core.sha256(apktool)==APKTOOL_SHA256,'Unverified Apktool release; P0 requires the pinned archive')
         for name in ('java','javac','keytool'): core.require(shutil.which(name),f'Missing tool: {name}')
         if a.emulator:
             adb=binary(sdk/'platform-tools','adb')
