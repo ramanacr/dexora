@@ -1,0 +1,101 @@
+# Dexora — Claude Code Project Handoff
+
+Last updated: 2026-12-16
+Repository: https://github.com/ramanacr/dexora
+Active branch: `feature/p0-foundation`
+Pull request: #1 — https://github.com/ramanacr/dexora/pull/1
+Target branch: `main`
+Current reviewed head: `9870d94ed513d77de7c48610a7648a2b399a6c3f`
+
+## Role and decision authority
+
+- The repository owner is the product owner and final decision maker.
+- Work in this phase follows: Researcher → Architect → Implementer → Reviewer.
+- The owner has authorised merging PR #1 after every P0 acceptance gate passes. This is merge permission, not permission to waive an unmet gate.
+- Do not bypass branch protection, required reviews, CI, or merge queues.
+- Do not begin P1 until the owner gives a separate GO.
+- Ask the owner only when a decision or risk acceptance genuinely requires owner authority.
+
+## Scope: P0 only
+
+Dexora is an AI-assisted Android application intelligence project. P0 is a Python reference implementation for deterministic transformation of the project-owned Android fixture. It is not the planned .NET 10 product.
+
+Hard boundaries:
+- Only the project-owned fixture is in scope.
+- No arbitrary third-party APKs, production use, production signing, personal devices, permission changes, integrity bypasses, or distribution of patched APKs.
+- Never commit APKs, signing keys, credentials, or other secrets.
+- Preserve the existing MIT license.
+- Do not claim the current implementation is a security boundary for hostile APKs.
+- Keep changes focused; do not weaken assertions to obtain green CI.
+- Minimise model/context use: inspect targeted files, avoid repeating large outputs, and record durable findings here and in the relevant issue/docs.
+
+## Current project state
+
+PR #1 is open and marked draft. Base is `main`; head is `feature/p0-foundation`. The latest known head is `9870d94ed513d77de7c48610a7648a2b399a6c3f`. Re-query GitHub before acting; this SHA and CI state may have changed.
+
+Issues #2 and #3 were closed. Issue #4 remains open:
+https://github.com/ramanacr/dexora/issues/4
+
+Issue #4 title: **P0-D: Reproducibility and dependency audit**. Its acceptance includes clean repeatability, semantic comparison, exact dependency licence/tool provenance audit, and an owner GO/NO-GO before P1.
+
+### Completed evidence (latest recorded in repository docs / PR)
+
+- P0 fixture build, decode, transformation, rebuild, alignment, signing and dedicated API 35 emulator checks passed in prior CI.
+- Clean-run semantic comparison passed; APK byte hashes are expected to differ because disposable signing keys/timestamps differ.
+- Prior independent evidence review checked CI artifact hashes, semantic digests, runtime reports and UI dumps. The fixture reports 14 px original/control and 24 px patched, with the unchanged marker retained.
+- Latest recorded head CI: two successful workflow runs, Android integration run 49700823166 and unit run 49700823128. PR description records 11 passing jobs across these workflows. Recheck latest head and all required checks before relying on this.
+- 38 local tests were reported passing at the latest reviewed head.
+- Apktool 2.12.1 JAR digest is pinned and enforced even outside CI.
+- The 11 embedded prebuilt native/framework assets are checked against exact upstream Git blob identities.
+- Embedded POM properties and notice text are captured; published Maven SBOM contains 29 components.
+- A Guava advisory is present in the published Maven graph. The named affected classes were not found by name in the inspected shrunk JAR. This is a scoped applicability observation, not a security clearance.
+- Maven CycloneDX/runtime graph is not equivalent to the exact shaded/optimized JAR inventory. An empty OSV response is not proof of safety.
+
+Primary evidence document: `docs/P0-INTEGRATION.md`.
+Audit implementation: `scripts/apktool-audit.py`.
+Audit tests: `tests/test_dependency_audit.py`.
+
+## Remaining P0-D work — do not silently waive
+
+The latest recorded audit still needs a defensible final disposition for:
+1. Native/static transitive dependencies and their exact licence/notice obligations for embedded AAPT/AAPT2/framework assets.
+2. Any gaps between upstream source identity, binary build provenance, dependency closure and bundled notices.
+3. Distribution-specific JDK and Android SDK/tool notices, while noting those tools are not redistributed by this project.
+4. Any other blocking finding discovered during a fresh review of the exact current artifacts and pinned upstream sources.
+
+The current evidence shows source-file identity for the 11 embedded prebuilt assets and identifies AAPT2/framework upstream commits. It does not automatically prove every native transitive dependency, compiler/linker input, or complete binary provenance. Distinguish verified facts, reasonable inference, unknowns, and legal questions. Do not present this as legal advice or a clean bill of health.
+
+Useful upstream references already recorded in `docs/P0-INTEGRATION.md`:
+- Apktool v2.12.1 source/tag and build metadata.
+- Android SDK terms.
+- Smali v3.0.9 license.
+- OSV advisory GHSA-xxph-c9ww-hj94 / CVE-2026-102554.
+
+## Required workflow
+
+1. Refresh PR #1, issue #4, branch head, changed files, reviews, branch protection/rulesets, and CI for the exact current head.
+2. Read the relevant source and evidence before changing anything. Use the repository docs as the baseline, not as unquestioned truth.
+3. For each audit claim, record: artifact/component, exact version/hash/source, evidence URL or CI artifact, licence/notice, provenance confidence, applicability, and unresolved limitation.
+4. Prefer primary upstream source, release manifests, build scripts, checksums, package metadata and notices. Do not infer native transitive closure from the Maven graph.
+5. Make the smallest defensible code/docs change. Add regression tests for changed audit logic. Do not fabricate missing upstream evidence.
+6. Run focused tests first, then the full unit suite and relevant CI. Read actual results.
+7. Update `docs/P0-INTEGRATION.md`, issue #4 and this handoff when material findings or decisions change.
+8. Commit coherent checkpoints to `feature/p0-foundation`; never commit to `main`. Keep commits small and descriptive. Before each write, confirm the branch head has not moved; use expected-SHA/lease protection where available.
+9. Recheck the exact PR head, required checks, review requirements and branch protection immediately before merge.
+10. When every P0 gate is met, mark PR #1 ready and merge using the owner-authorised merge permission. Never bypass GitHub protections. Confirm the merged state and resulting commit from GitHub.
+11. Stop after P0. P1 requires a separate owner GO.
+
+## Context and checkpoint discipline
+
+This file is the durable Claude Code handoff. Keep it current whenever an important decision, verified result, blocker, or next action changes. Do not dump full conversation history here; preserve concise facts, evidence links, commit SHAs, and unresolved questions.
+
+Commit cadence:
+- Commit this handoff together with the first meaningful repository checkpoint.
+- After each material audit milestone or decision, update this file and commit it with the related evidence/code change.
+- If a long investigation produces no code change, update the relevant documentation/issue and commit a documentation-only checkpoint when it adds durable value.
+- Before ending a session, record exact branch/head SHA, tests actually run, outcomes, files changed, remaining blockers, and the single next action.
+- Never claim background monitoring or work is running unless an actual automation/job was configured and verified.
+
+## Current next action
+
+Refresh the exact current head and issue #4 discussion, then continue the P0-D native dependency/licence/provenance review. Do not merge while the P0-D gate remains unresolved.
