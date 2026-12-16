@@ -1,7 +1,8 @@
 name: P0 Android integration
 on:
+  push:
   pull_request:
-    paths: ['dexora/**', 'fixture/**', 'tests/**', '.github/workflows/android.yml', 'scripts/**']
+    types: [opened, reopened, ready_for_review]
   workflow_dispatch:
 permissions:
   contents: read
@@ -9,7 +10,46 @@ concurrency:
   group: android-p0-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - name: Detect code changes for this event
+        id: filter
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            base="$BASE_SHA"
+          else
+            base="$BEFORE_SHA"
+          fi
+          if [[ -z "$base" || "$base" =~ ^0+$ ]]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed="$(git diff --name-only "$base" "$HEAD_SHA")"
+          if printf '%s\\n' "$changed" | grep -Eq '^(dexora/|fixture/|tests/|scripts/|\\.github/workflows/android\\.yml$)'; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
   dependency-evidence:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -35,6 +75,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   static:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -62,7 +104,8 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
   compare-static:
-    needs: static
+    needs: [changes, static]
+    if: needs.changes.outputs.code == 'true' && needs.static.result == 'success'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -72,7 +115,8 @@ jobs:
           path: repeats
       - run: python3 scripts/compare-evidence.py repeats --static
   runtime:
-    needs: compare-static
+    needs: [changes, compare-static]
+    if: needs.changes.outputs.code == 'true' && needs.compare-static.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     strategy:
@@ -112,7 +156,8 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
   compare-runtime:
-    needs: runtime
+    needs: [changes, runtime]
+    if: needs.changes.outputs.code == 'true' && needs.runtime.result == 'success'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
