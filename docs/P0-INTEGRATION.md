@@ -63,3 +63,18 @@ Review the enhanced audit artifact on the new head. Reconcile exact Maven/embedd
 ### P0-D status
 
 **Not yet closed.** Technical fixture and reproducibility checks pass on the current PR head (11/11 jobs). The native source build recipes and important license metadata are now better documented, but exact static-link component/version/notice closure and the Expat licensing disposition remain unresolved. Keep issue #4 open and PR #1 draft; do not merge or start P1 until this gate has a defensible final disposition.
+
+## CI docs-only commit gate correction, 16 December 2026
+
+The first path-filter approach did not meet the per-commit requirement while a PR was open: GitHub evaluates pull_request path filters against the three-dot diff for the whole PR, so a docs-only commit can still match code files already present in that PR. This behavior was observed on PR #1; documentation-only commits started full CI runs.
+
+The workflows now use a lightweight changed-files job instead:
+
+- On push, compare the event's before SHA with the pushed head SHA. This covers all commits in that push and works for feature branches as well as main.
+- On pull_request opened/reopened/ready_for_review, compare the PR base SHA with the PR head SHA so a newly opened code PR receives full checks.
+- Do not trigger on pull_request synchronize. Subsequent branch updates arrive as push events, where the changed-files job can distinguish the latest push from earlier PR changes.
+- The unit workflow treats dexora/, fixture/, tests/, scripts/ and its own workflow file as relevant. The Android workflow uses the same paths and its own workflow file.
+- For docs-only pushes, the lightweight changes job still runs and succeeds; the expensive unit matrix and Android build/emulator jobs are skipped. A skipped job is preferable to a workflow omitted by a path filter when branch protection may require a check result.
+- workflow_dispatch remains an explicit full run.
+
+This intentionally means a small workflow run still occurs for a docs-only push; the expensive test/build jobs do not. Verify the current-head workflow runs after these workflow edits, then verify a docs-only checkpoint produces only successful changes-gate jobs and skipped heavy jobs. Do not claim the behavior is proven until those run results are inspected.
