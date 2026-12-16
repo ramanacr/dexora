@@ -99,3 +99,10 @@ Commit cadence:
 ## Current next action
 
 Refresh the exact current head and issue #4 discussion, then continue the P0-D native dependency/licence/provenance review. Do not merge while the P0-D gate remains unresolved.
+
+## CI trigger efficiency
+
+- The Android integration workflow is path-filtered to project code, fixture, tests, scripts and its own workflow file. Keep documentation-only commits (including `CLAUDE.md`) from starting emulator/build jobs.
+- The unit workflow is also path-filtered to `dexora/**`, `fixture/**`, `tests/**`, `scripts/**` and `.github/workflows/unit.yml` on both push and pull request. Keep `workflow_dispatch` available for deliberate manual runs.
+- When changing CI triggers, verify both workflows' path filters and confirm docs-only commits create no new runs. A workflow-file change itself must trigger the workflow being changed.
+- Avoid running expensive CI for memory/handoff-only commits. Do not skip tests for code, test, fixture, script or relevant workflow changes.
