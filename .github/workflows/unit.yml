@@ -1,5 +1,10 @@
 name: P0 unit checks
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    paths: ['dexora/**', 'fixture/**', 'tests/**', 'scripts/**', '.github/workflows/unit.yml']
+  pull_request:
+    paths: ['dexora/**', 'fixture/**', 'tests/**', 'scripts/**', '.github/workflows/unit.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
