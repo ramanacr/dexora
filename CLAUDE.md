@@ -5,7 +5,7 @@ Repository: https://github.com/ramanacr/dexora
 Active branch: `feature/p0-foundation`
 Pull request: #1 — https://github.com/ramanacr/dexora/pull/1
 Target branch: `main`
-Current reviewed head: `9870d94ed513d77de7c48610a7648a2b399a6c3f`
+Latest audit checkpoint: `7ee0eb499924e1e671372eec2e875f695038d392` (docs-only; re-query before acting)
 
 ## Role and decision authority
 
@@ -31,7 +31,7 @@ Hard boundaries:
 
 ## Current project state
 
-PR #1 is open and marked draft. Base is `main`; head is `feature/p0-foundation`. The latest known head is `9870d94ed513d77de7c48610a7648a2b399a6c3f`. Re-query GitHub before acting; this SHA and CI state may have changed.
+PR #1 is open and marked draft. Base is `main`; head is `feature/p0-foundation`. The latest audit checkpoint is `7ee0eb499924e1e671372eec2e875f695038d392`. Re-query GitHub before acting; this SHA and CI state may have changed.
 
 Issues #2 and #3 were closed. Issue #4 remains open:
 https://github.com/ramanacr/dexora/issues/4
@@ -62,6 +62,13 @@ The latest recorded audit still needs a defensible final disposition for:
 2. Any gaps between upstream source identity, binary build provenance, dependency closure and bundled notices.
 3. Distribution-specific JDK and Android SDK/tool notices, while noting those tools are not redistributed by this project.
 4. Any other blocking finding discovered during a fresh review of the exact current artifacts and pinned upstream sources.
+
+### New native build-graph findings (16 December 2026)
+
+- Current PR head before the latest documentation checkpoint: `18a2f2f5b75981c0983d693663e66f903d99ffdf`; unit 4/4 and Android integration 7/7 passed (11/11 total). The Android run is `49792081891`.
+- AOSP Android 16 AAPT2 host build recipe declares static dependencies including libandroidfw, libutils, liblog, libcutils, libexpat, libziparchive, libpng, libbase, libprotobuf-cpp-full, libz, libbuildversion, libidmap2_policies and libc++_static. AAPT1 recipe also includes libexpat and other AOSP libraries. These are build-graph references, not proof of exact objects/versions linked into each prebuilt binary.
+- AOSP Expat package metadata explicitly warns of special licensing conditions and instructs downstream users to consult package owners and opensource-licensing@google.com before depending on it. libpng metadata is mixed-license. See the new section in `docs/P0-INTEGRATION.md` for exact source links and disposition.
+- Dexora downloads the pinned Apktool JAR into a temporary CI path and does not commit or upload the JAR/prebuilt AAPT assets. Current P0 therefore does not redistribute those binaries. This does not resolve the native binary's exact static-link closure or the Expat licensing question; keep P0-D open.
 
 The current evidence shows source-file identity for the 11 embedded prebuilt assets and identifies AAPT2/framework upstream commits. It does not automatically prove every native transitive dependency, compiler/linker input, or complete binary provenance. Distinguish verified facts, reasonable inference, unknowns, and legal questions. Do not present this as legal advice or a clean bill of health.
 
@@ -98,7 +105,7 @@ Commit cadence:
 
 ## Current next action
 
-Refresh the exact current head and issue #4 discussion, then continue the P0-D native dependency/licence/provenance review. Do not merge while the P0-D gate remains unresolved.
+Refresh the exact current head and issue #4 discussion. Obtain a defensible Expat licensing disposition and continue per-binary AAPT/AAPT2/framework native dependency/version/notice provenance review. Do not merge while P0-D remains unresolved.
 
 ## CI trigger efficiency
 
