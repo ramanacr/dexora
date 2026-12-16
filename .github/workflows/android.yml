@@ -9,6 +9,31 @@ concurrency:
   group: android-p0-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  dependency-evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Verify released Apktool archive and resolve published dependencies
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p audit-evidence
+          jar="$RUNNER_TEMP/apktool.jar"
+          curl --fail --location --retry 3 --output "$jar" https://github.com/iBotPeaches/Apktool/releases/download/v2.12.1/apktool_2.12.1.jar
+          echo "66cf4524a4a45a7f56567d08b2c9b6ec237bcdd78cee69fd4a59c8a0243aeafa  $jar" | sha256sum --check
+          mvn --version | tee audit-evidence/maven-version.txt
+          mvn -B -f scripts/apktool-audit-pom.xml org.apache.maven.plugins:maven-dependency-plugin:3.8.1:tree -Dscope=runtime -DoutputFile="$PWD/audit-evidence/dependency-tree.txt"
+          mvn -B -f scripts/apktool-audit-pom.xml org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeBom -DincludeTestScope=false -DincludeProvidedScope=false -DincludeSystemScope=false -DoutputFormat=json -DoutputDirectory="$PWD/audit-evidence"
+          python3 scripts/apktool-audit.py "$jar" audit-evidence/bom.json audit-evidence
+      - name: Upload dependency metadata only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dexora-dependency-evidence
+          path: audit-evidence/
+          if-no-files-found: error
+          retention-days: 14
   static:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -41,7 +66,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: dexora-static-*
           path: repeats
@@ -91,7 +116,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: dexora-runtime-*
           path: repeats
