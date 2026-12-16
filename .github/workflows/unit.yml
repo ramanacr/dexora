@@ -1,13 +1,11 @@
 name: P0 unit checks
 on:
   push:
-    branches: [main]
   pull_request:
     branches: [main]
-    types: [opened, reopened, synchronize, ready_for_review]
+    types: [opened, reopened, ready_for_review]
   workflow_dispatch:
 permissions:
-  actions: read
   contents: read
 jobs:
   changes:
@@ -19,17 +17,14 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
-      - name: Detect code changes since the last PR run or push
+      - name: Detect code changes in this push or initial PR
         id: filter
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
-          PR_ACTION: ${{ github.event.action }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
           BEFORE_SHA: ${{ github.event.before }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          GH_TOKEN: ${{ github.token }}
         run: |
           if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
             echo "code=true" >> "$GITHUB_OUTPUT"
@@ -37,15 +32,6 @@ jobs:
           fi
           if [[ "$EVENT_NAME" == "pull_request" ]]; then
             base="$BASE_SHA"
-            if [[ "$PR_ACTION" == "synchronize" ]]; then
-              runs_json="$(curl --fail --silent --show-error --location \
-                -H "Authorization: Bearer $GH_TOKEN" \
-                -H "Accept: application/vnd.github+json" \
-                "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/unit.yml/runs?event=pull_request&per_page=100")"
-              previous_sha="$(jq -r --arg run "$GITHUB_RUN_ID" --arg pr "$PR_NUMBER" \
-                '[.workflow_runs[] | select((.id | tostring) != $run) | select(any(.pull_requests[]?; (.number | tostring) == $pr))] | sort_by(.created_at) | last | .head_sha // empty' <<< "$runs_json")"
-              if [[ -n "$previous_sha" ]]; then base="$previous_sha"; fi
-            fi
           else
             base="$BEFORE_SHA"
           fi
@@ -53,9 +39,7 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if ! changed="$(git diff --name-only "$base" "$HEAD_SHA" 2>/dev/null)"; then
-            changed="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"
-          fi
+          changed="$(git diff --name-only "$base" "$HEAD_SHA")"
           if printf '%s\n' "$changed" | grep -Eq '^(dexora/|fixture/|tests/|scripts/|\.github/workflows/unit\.yml$)'; then
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
