@@ -1,4 +1,5 @@
 import tempfile, textwrap, unittest
+from collections import Counter
 from pathlib import Path
 
 from dexora import index, migrate
@@ -75,6 +76,34 @@ class MatcherTests(unittest.TestCase):
         v1, _ = self.feats('v1', {'La/a;': [method('La/a;', 'b(I)Z', LOAD)]})
         v2, _ = self.feats('v2', {'Lq/r;': [method('Lq/r;', 'x(J)Z', LOAD)]})
         self.assertIsNone(migrate.match_method(v1[0], v2)[0])
+
+    def test_literals_feature_skips_resource_ids(self):
+        body = 'const/4 v0, 0x7\nconst v1, 0x7f0a0012\nmul-int/lit8 v0, v0, 0x3b\nconst-wide v2, -0x5L\nreturn v0'
+        ms, _ = self.feats('lit', {'La/a;': [method('La/a;', 'b()I', body)]})
+        self.assertEqual(ms[0]['literals'], Counter({'0x7': 1, '0x3b': 1, '-0x5L': 1}))
+
+    def test_generic_score_ignores_absent_evidence(self):
+        # Neither side has strings, call context, API callees or literals: that is no evidence of sameness.
+        a = 'add-int/2addr v0, v1\nmul-int/2addr v0, v1\nreturn v0'
+        b = 'sub-int/2addr v0, v1\nmul-int/2addr v0, v1\nreturn v0'
+        ms, _ = self.feats('ev', {'La/a;': [method('La/a;', 'b(II)I', a), method('La/a;', 'c(II)I', b)]})
+        x, y = ms
+        shape = 0.5 * migrate._cosine(x['opcodes'], y['opcodes']) + 0.5 * migrate._multiset_jaccard(x['ngrams'], y['ngrams'])
+        self.assertAlmostEqual(migrate.generic_score(x, y), round(shape, 4))
+
+    def test_match_method_rejects_lookalike_with_other_constants(self):
+        # A signature change removed the real method; a template look-alike with other constants must not win.
+        def body(p, mask, cnt):
+            return '\n'.join(['const/4 v0, 0x0', ':loop', f'const/16 v1, {cnt}', 'if-ge v0, v1, :end',
+                              f'mul-int/lit8 v2, v2, {p}', f'and-int/lit8 v3, v2, {mask}', 'add-int/lit8 v0, v0, 0x1',
+                              'goto :loop', ':end',
+                              'invoke-static {v2}, Ljava/lang/Integer;->toHexString(I)Ljava/lang/String;',
+                              'move-result-object v0', 'return-object v0'])
+        v1, _ = self.feats('l1', {'La/a;': [method('La/a;', 'b(La/c;I)Ljava/lang/String;', body('0x1f', '0x3f', '0xc'))]})
+        v2, _ = self.feats('l2', {'La/a;': [method('La/a;', 'b(La/c;II)Ljava/lang/String;', body('0x1f', '0x3f', '0xc')),
+                                            method('La/a;', 'z(La/c;I)Ljava/lang/String;', body('0x35', '0xf', '0x9'))]})
+        got, ev = migrate.match_method(v1[0], v2)
+        self.assertIsNone(got, ev)
 
     def test_baseline_subset_strings_unique(self):
         v1, _ = self.feats('v1', {'La/a;': [method('La/a;', 'b(La/c;)Z', LOAD)]})

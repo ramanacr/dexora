@@ -72,7 +72,8 @@ class EvaluatePairTests(unittest.TestCase):
         from collections import Counter as C
         return {'class': cls, 'name': name, 'descriptor': f'{name}{desc}', 'access': 'static',
                 'strings': set(strings), 'call_context': set(), 'api_callees': frozenset(),
-                'opcodes': C(ops), 'ngrams': C(zip(ops, ops[1:], ops[2:])), 'instruction_count': len(ops)}
+                'opcodes': C(ops), 'ngrams': C(zip(ops, ops[1:], ops[2:])), 'instruction_count': len(ops),
+                'literals': C()}
 
     def test_evaluate_pair_counts_all_strategies(self):
         ops = ['const', 'add-int', 'mul-int', 'if-eqz', 'return']

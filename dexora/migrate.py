@@ -26,7 +26,10 @@ MIN_MARGIN = 0.25
 CONTEXT_WINDOW = 6  # instructions after a call site whose strings describe how the result is used
 WEIGHTS = {'shape': 0.25, 'strings': 0.25, 'call_context': 0.5}
 # P7 generic (op-free) matcher. Set on calibration pairs only; see docs/P7-BENCHMARK.md.
-GENERIC_WEIGHTS = {'shape': 0.25, 'strings': 0.25, 'call_context': 0.25, 'api': 0.25}
+GENERIC_WEIGHTS = {'shape': 0.25, 'strings': 0.25, 'call_context': 0.25, 'api': 0.25, 'literals': 0.25}
+# A numeric literal operand (`v0, 0x7`, `v1, p2, -0x1L`); `0x7fXXXXXX` resource IDs are excluded (they shift).
+_LITERAL = re.compile(r', (-?0x[0-9a-fA-F]+L?)$')
+_RES_ID = re.compile(r'^0x7f[0-9a-fA-F]{6}$')
 API_PREFIXES = ('Landroid/', 'Landroidx/', 'Ljava/', 'Ljavax/', 'Lkotlin/')
 NGRAM = 3
 _OBJ = re.compile(r'\[*L[^;]+;')
@@ -84,14 +87,18 @@ def features(con, keep=frozenset()):
                                  (CONTEXT_WINDOW,)):
         if callee in by_member:
             by_member[callee]['call_context'].add(t)
-    ops = {}
-    for mid, op in con.execute('SELECT method_id, opcode FROM instructions ORDER BY method_id, idx'):
+    ops, lits = {}, {}
+    for mid, op, operands in con.execute('SELECT method_id, opcode, operands FROM instructions ORDER BY method_id, idx'):
         ops.setdefault(mid, []).append(op)
+        lit = _LITERAL.search(operands)
+        if lit and not _RES_ID.match(lit[1]):
+            lits.setdefault(mid, []).append(lit[1])
     for m in ms:
         seq = ops.get(m['id'], [])
         m['opcodes'] = Counter(seq)
         m['ngrams'] = Counter(tuple(seq[i:i + NGRAM]) for i in range(len(seq) - NGRAM + 1))
         m['api_callees'] = frozenset(m['api_callees'])
+        m['literals'] = Counter(lits.get(m['id'], ()))
     return ms, by_member
 
 
@@ -119,23 +126,43 @@ def _multiset_jaccard(a, b):
 
 
 def generic_score(a, b):
+    """Weighted similarity over the evidence present. A feature empty on both sides (no strings, no call context,
+    no API callees, no literals) is absence of evidence, not agreement: it drops out of the weighted average."""
     w = GENERIC_WEIGHTS
-    shape_sim = 0.5 * _cosine(a['opcodes'], b['opcodes']) + 0.5 * _multiset_jaccard(a['ngrams'], b['ngrams'])
-    return round(w['shape'] * shape_sim + w['strings'] * _jaccard(a['strings'], b['strings'])
-                 + w['call_context'] * _jaccard(a['call_context'], b['call_context'])
-                 + w['api'] * _jaccard(a['api_callees'], b['api_callees']), 4)
+    parts = [(w['shape'], 0.5 * _cosine(a['opcodes'], b['opcodes']) + 0.5 * _multiset_jaccard(a['ngrams'], b['ngrams']))]
+    for key, sim in (('strings', _jaccard), ('call_context', _jaccard), ('api', _jaccard), ('literals', _multiset_jaccard)):
+        x, y = (a['api_callees'], b['api_callees']) if key == 'api' else (a[key], b[key])
+        if x or y:
+            parts.append((w[key], sim(x, y)))
+    return round(sum(wt * v for wt, v in parts) / sum(wt for wt, _ in parts), 4)
+
+
+_IDENTITY = (('strings', _jaccard), ('call_context', _jaccard), ('literals', _multiset_jaccard))
+
+
+def identity_score(a, b):
+    """Agreement on the features that identify a method (strings, call-site context, literals), over the ones
+    present on either side; None when neither side has any. Shape and API calls are shared by look-alikes."""
+    w = GENERIC_WEIGHTS
+    parts = [(w[k], sim(a[k], b[k])) for k, sim in _IDENTITY if a[k] or b[k]]
+    return round(sum(x * v for x, v in parts) / sum(x for x, _ in parts), 4) if parts else None
 
 
 def match_method(old, new_methods, *, keep=frozenset()):
     """Op-free P7 matcher: hard filter on the obfuscation-normalised descriptor (return + parameters), then a
-    unique best score >= MIN_SCORE leading by >= MIN_MARGIN. Returns (method, evidence) or (None, evidence)."""
+    unique best score >= MIN_SCORE leading by >= MIN_MARGIN, whose identity evidence (if either side has any)
+    also agrees at >= MIN_SCORE. Returns (method, evidence) or (None, evidence)."""
     want = normalize_descriptor(old['descriptor'], keep)
-    cands = [m for m in new_methods if normalize_descriptor(m['descriptor'], keep) == want]
-    ranked = sorted(((generic_score(old, m), _member(m)) for m in cands), key=lambda x: (-x[0], x[1]))
-    evidence = {'candidates': [{'member': mem, 'score': s} for s, mem in ranked[:5]], 'candidate_count': len(ranked)}
+    cands = {_member(m): m for m in new_methods if normalize_descriptor(m['descriptor'], keep) == want}
+    ranked = sorted(((generic_score(old, m), mem) for mem, m in cands.items()), key=lambda x: (-x[0], x[1]))
+    evidence = {'candidates': [{'member': mem, 'score': s, 'identity': identity_score(old, cands[mem])}
+                               for s, mem in ranked[:5]], 'candidate_count': len(ranked)}
     if not ranked or ranked[0][0] < MIN_SCORE or (len(ranked) > 1 and ranked[0][0] - ranked[1][0] < MIN_MARGIN):
         return None, evidence
-    return next(m for m in cands if _member(m) == ranked[0][1]), evidence
+    ident = evidence['candidates'][0]['identity']
+    if ident is not None and ident < MIN_SCORE:
+        return None, evidence
+    return cands[ranked[0][1]], evidence
 
 
 def _precondition(op, m):
