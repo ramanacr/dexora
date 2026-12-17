@@ -113,3 +113,25 @@ These are fixes to the matcher's rules, not to thresholds; the evaluation pairs 
     Java/Kotlin sources) are kept, each SHA-256 recorded in `manifest.json`. They go to the Actions cache under
     `bench-corpus-<app>-<sha>-jdk<jdk>-<collector>-v1`, never to an artifact, and are re-verified on restore.
 - Third-party code is indexed DEX-only via baksmali. Apktool and AAPT never process it.
+
+### Calibration (first pair of each app only)
+
+The matcher was changed only from what calibration pairs showed; no evaluation pair was run or read before
+the matcher was frozen at the commit that records this section. Thresholds (`MIN_SCORE` 0.5, `MIN_MARGIN` 0.25)
+and the hard gates are unchanged; `GENERIC_WEIGHTS` were not tuned.
+
+| run | change | Dexora correct/wrong/rejected | coverage | wrong-rate | deleted rejected |
+|---|---|---|---|---|---|
+| 50083100264 | first real run | 1790/122/1133 | 61.11% | 3.66% | — |
+| 50085282280 | truth: renumbered lambdas/anonymous classes, `$` names and library methods are `no_truth`; `deleted` needs the method in v1 source | 1826/6/1111 | 62.13% | 0.20% | 10/14 |
+| 50094591840 | anchor propagation: a tie is decided by the v2 class its v1 siblings confidently went to | 2120/8/817 | 72.13% | 0.27% | 8/14 |
+| 50100743500 | truth: a vanished method whose class gained a same-descriptor newcomer is `no_truth`; Dexora drops an answer that matches back to a different v1 method (mutual best) | 2119/3/818 | 72.10% | 0.10% | 6/7 |
+| 50102324162 | inside the anchored class, a unique compatible method with the same kept name (≥4 characters, or a constructor) decides | 2368/3/569 | 80.57% | 0.10% | 6/7 |
+
+Baseline on the final calibration run: 1112/1/1827, coverage 37.84%. Pinned: 1260/12/1667, coverage 42.87%.
+
+Known calibration residuals, not patched: `formatSizeThousand` in Fossify File Manager was removed and its job
+taken over by the shared library's `formatSize` (another package, another name, near-identical body); Dexora and
+the baseline both answer it, which the truth counts as a wrong answer on a deleted method. Two matchable wrongs
+remain (`WindowInsetsAnimationCompat$Impl30.getAlpha` → a gesture listener's `getScaleFactor`, and a dav4jvm
+`GroupMembership$Factory.create` → another factory). A rule for these single cases would be fitting to them.
