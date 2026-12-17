@@ -220,9 +220,11 @@ Owner gave GO for P1, then "Continue with all phases till its completion" and "k
   anchored class; truth rules for compiler-made and ambiguous methods). Thresholds were never changed.
   Final calibration run 50102324162: coverage 80.57%, wrong-rate 0.10%.
 - Gated evaluation run 50103509608 (matcher frozen at `194df2c`): **NO-GO**. Coverage 66.47% (gate ≥80%),
-  3 wrong answers on deleted methods (gate 0). Wrong-rate 0.36%, beats the baseline (34.98%), and both repeats
-  are identical. Details: `docs/P7-BENCHMARK.md`, "Evaluation result — NO-GO".
+  3 wrong answers on deleted methods (gate 0; one is a known labelling error, a moved class). Wrong-rate 0.36%
+  (baseline 0.43%), coverage 66.47% vs baseline 34.98%, and both repeats are identical. Details: `docs/P7-BENCHMARK.md`, "Evaluation result — NO-GO".
 - Largest gap: 764 evaluation cases where R8 changed the signature, so the descriptor filter drops the truth.
+- Never dispatch `bench.yml` on `main` (untrusted builds can write caches in the dispatching ref's scope);
+  `corpus-plan` refuses it.
 - These 12 evaluation pairs are now spent. A further attempt needs a calibration-justified matcher change and
   new, unseen evaluation pairs (later tags); that requires an owner decision. Do not retune on the spent pairs
   or relax a gate.

@@ -123,6 +123,24 @@ class TruthTests(unittest.TestCase):
         self.assertEqual(lab['La/a;->d()V'].kind, 'no_truth')
         self.assertEqual(truth.label_pair(self.m1, self.m2, self.src2, src1)['La/a;->d()V'].kind, 'deleted')
 
+    def test_method_of_a_moved_class_is_not_deleted(self):
+        # Service moved (here: became a nested class of another file) and its own types moved with it, so the
+        # descriptor changes too. A same-named method in a same-named v2 class means the class moved: no truth.
+        text = (R8 / 'mapping-v2.txt').read_text(encoding='utf-8').replace(
+            'com.ex.Service -> b.x:', 'com.ex.vm.Model$Service -> b.x:').replace(
+            'void com.ex.Service.inlinedLater()', 'void com.ex.vm.Model$Service.inlinedLater()').replace(
+            '    12:12:void dup():90:90 -> h\n', '    12:12:void dup():90:90 -> h\n    13:13:void gone(int):50:50 -> t\n')
+        m2 = mapping.parse(text)
+        src1 = {('com.ex.Service', 'gone')}
+        self.assertEqual(truth.label_pair(self.m1, m2, self.src2, src1)['La/a;->d()V'].kind, 'no_truth')
+
+    def test_same_named_method_elsewhere_does_not_hide_a_deletion(self):
+        text = (R8 / 'mapping-v2.txt').read_text(encoding='utf-8').replace(
+            '    1:1:void moveMe(long):100:100 -> a\n', '    1:1:void moveMe(long):100:100 -> a\n    2:2:void gone(int):5:5 -> b\n')
+        m2 = mapping.parse(text)
+        src1 = {('com.ex.Service', 'gone')}
+        self.assertEqual(truth.label_pair(self.m1, m2, self.src2, src1)['La/a;->d()V'].kind, 'deleted')
+
     def test_dollar_names_are_compiler_made(self):
         for name in ('setupTabs$lambda$2$1', 'write$Self$commons_release', 'setOnScroll$gallery_24_fossRelease'):
             self.assertTrue(truth.is_synthetic('a.B', name), name)

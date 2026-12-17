@@ -66,7 +66,9 @@ jobs:
           retention-days: 14
   corpus-plan:
     # P7-B: manual only. Emits the build matrix and Dexora's own package; never runs on push or pull_request.
-    if: github.event_name == 'workflow_dispatch'
+    # Untrusted third-party builds run downstream of this job and can write any cache key in the dispatching
+    # ref's scope. Never dispatch on main, whose caches every branch (and android.yml) can read.
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:

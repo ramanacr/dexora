@@ -108,7 +108,11 @@ These are fixes to the matcher's rules, not to thresholds; the evaluation pairs 
     jar hash, and runs only the R8 task (`:app:minify<Variant>WithR8`). No APK is packaged or signed.
   - `build-corpus` has `permissions: {}` and no secrets. The app's Gradle build is untrusted code on a shared
     runner: Dexora's own code is downloaded again after the build for collection, and collection refuses symlinks.
-    This limits accidents; it is not a security boundary.
+    This limits accidents; it is not a security boundary. The build runs with the runner's passwordless sudo
+    in the job that later saves the cache, so a hostile build could alter its own collected files before they
+    are hashed, and could write other cache keys in the dispatching ref's scope (other apps' corpus entries, and
+    other workflows' caches such as the Maven cache). `corpus-plan` therefore refuses to run on `main`, whose
+    caches every branch reads; dispatch the benchmark only on a feature branch.
   - Only `dex/classes*.dex`, `mapping.txt` and `source-methods.json` (declared methods, over-approximated from the
     Java/Kotlin sources) are kept, each SHA-256 recorded in `manifest.json`. They go to the Actions cache under
     `bench-corpus-<app>-<sha>-jdk<jdk>-<collector>-v1`, never to an artifact, and are re-verified on restore.
@@ -123,7 +127,9 @@ and the hard gates are unchanged; `GENERIC_WEIGHTS` were not tuned.
 | run | change | Dexora correct/wrong/rejected | coverage | wrong-rate | deleted rejected |
 |---|---|---|---|---|---|
 | 50083100264 | first real run | 1790/122/1133 | 61.11% | 3.66% | — |
+| 50084188759 | surrogate fix, baksmali cached once; first truth rules | — | 63.66% | 2.45% | — |
 | 50085282280 | truth: renumbered lambdas/anonymous classes, `$` names and library methods are `no_truth`; `deleted` needs the method in v1 source | 1826/6/1111 | 62.13% | 0.20% | 10/14 |
+| 50093116137 | repeat of the previous run, per-feature evidence added | 1826/6/1111 (identical) | 62.13% | 0.20% | 10/14 |
 | 50094591840 | anchor propagation: a tie is decided by the v2 class its v1 siblings confidently went to | 2120/8/817 | 72.13% | 0.27% | 8/14 |
 | 50100743500 | truth: a vanished method whose class gained a same-descriptor newcomer is `no_truth`; Dexora drops an answer that matches back to a different v1 method (mutual best) | 2119/3/818 | 72.10% | 0.10% | 6/7 |
 | 50102324162 | inside the anchored class, a unique compatible method with the same kept name (≥4 characters, or a constructor) decides | 2368/3/569 | 80.57% | 0.10% | 6/7 |
@@ -160,17 +166,29 @@ Run [50103509608](https://github.com/ramanacr/dexora/actions/runs/50103509608), 
 make the number meaningless.
 
 What the evaluation shows (read after the freeze, for this record only):
-- Dexora roughly doubles the baseline's coverage at a lower wrong-rate on every pair, so the evidence-based
-  matcher is better than name/shape pinning. It does not reach 80%.
+- Dexora roughly doubles the baseline's coverage on every pair and has the lower wrong-rate in aggregate
+  (0.36% vs 0.43%). Per pair it is not always lower: Markor v2.16.1 (0.84% vs 0.21%), Tusky v28.0 (0.40% vs
+  0.20%) and MaterialFiles v1.7.4 (0.71% vs 0.47%) are higher. It does not reach 80%.
 - Per-pair coverage spreads from 34.83% (MaterialFiles v1.7.4 → v1.7.5) to 93.60% (Markor v2.16.0 → v2.16.1).
-  The calibration pairs (72–93%) were not representative of the harder evaluation pairs.
+  The calibration pairs (71–93%) were not representative of the harder evaluation pairs.
 - Rejection causes on evaluation pairs: truth ranked below another candidate 837, no candidate passes the
   normalised-descriptor filter 764 (38 on calibration), best below score or margin 220, exact tie 98, mutual
   best withdrawn 4. The descriptor filter is the largest structural gap: when R8 changes a signature between
   releases (argument removal, class merging, a type kept in one release and renamed in the other), the true
   method is never a candidate.
-- The 3 wrong answers on deleted methods are all Tusky RecyclerView adapter methods (`bindViewHolder`,
-  `onBindViewHolder`, a `QueuedMedia` constructor) answered with a look-alike in another class.
+- The 3 wrong answers on deleted methods are all in Tusky: two RecyclerView adapter methods
+  (`NotificationsPagingAdapter.bindViewHolder`, `ConversationAdapter.onBindViewHolder`) and the
+  `ComposeActivity$QueuedMedia` constructor.
+- Known labelling error, found by the final review: at Tusky v28.0 `QueuedMedia` moved, unchanged, into
+  `ComposeViewModel.kt`. Its descriptor names its own nested types, so it changed with the move, the exact
+  `changed` test missed it and the method was labelled `deleted`. Dexora's answer is very likely the moved
+  constructor. The truth rule is fixed afterwards (a method of a vanished class whose simple name reappears with
+  the same method name is `no_truth`), but the spent pairs are not re-gated: the recorded verdict stands, and
+  without this case it would still fail on coverage and on 2 deleted wrongs.
+
+On the truth rules: the same-descriptor-newcomer rule applies to every strategy, but it removes cases where an
+answering strategy can go wrong (Dexora, baseline) more than the pinned strategy, which only answers when a name
+survives. On calibration it moved 7 `deleted` cases to `no_truth`, 6 of them Dexora's earlier wrong answers.
 
 Any next attempt needs a new matcher change justified on calibration pairs and **new, unseen evaluation pairs**
 (later tags), because these 12 have now been read. That is an owner decision.

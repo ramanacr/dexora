@@ -57,6 +57,11 @@ def label_pair(m1, m2, src2_methods, src1_methods=None):
     names1 = {(x.orig_class, x.orig_name) for x in m1.methods}
     # Same-class, same-descriptor methods new in v2: a vanished v1 method may have been renamed to one of them.
     newcomers2 = {(x.orig_class, x.orig_desc) for x in r2 if (x.orig_class, x.orig_name) not in names1}
+    classes2 = {x.orig_class for x in m2.methods}
+    simple = lambda c: re.split(r'[.$]', c)[-1]
+    # A v1 class gone from v2 whose simple name reappears elsewhere moved; its own types moved with it, so the
+    # method's descriptor changes too and the exact `changed` test misses it.
+    moved2 = {(simple(x.orig_class), x.orig_name) for x in m2.methods}
     out = {}
     for x in r1:
         key = obf_member(m1, x)
@@ -73,6 +78,8 @@ def label_pair(m1, m2, src2_methods, src1_methods=None):
             out[key] = Label('no_truth'); continue
         if src1_methods is not None and (x.orig_class, x.orig_name) not in src1_methods:
             out[key] = Label('no_truth'); continue  # not visible in v1 source (library, generated): no evidence
+        if x.orig_class not in classes2 and (simple(x.orig_class), x.orig_name) in moved2:
+            out[key] = Label('no_truth'); continue  # the class moved: where the method went is not in the names
         if (x.orig_class, x.orig_desc) in newcomers2:
             out[key] = Label('no_truth'); continue  # renamed or replaced: names cannot tell
         out[key] = Label('deleted')
