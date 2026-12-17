@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: bench-${{ github.ref }}
+  group: bench-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 jobs:
   changes:
