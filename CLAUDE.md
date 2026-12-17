@@ -1,6 +1,6 @@
 # Dexora — Claude Code Project Handoff
 
-Last updated: 2026-12-16
+Last updated: 2026-12-17
 Repository: https://github.com/ramanacr/dexora
 Active branch: `feature/p0-foundation`
 Pull request: #1 — https://github.com/ramanacr/dexora/pull/1
@@ -105,7 +105,7 @@ Commit cadence:
 
 ## Current next action
 
-First verify the revised CI gate on the workflow-change commits and the following docs-only checkpoint (the changes gate should pass while expensive jobs are skipped). Then obtain a defensible Expat licensing disposition and continue per-binary AAPT/AAPT2/framework native dependency/version/notice provenance review. Do not merge while P0-D remains unresolved.
+Per-binary native audit and Expat disposition are done (see "Native audit checkpoint — 17 December 2026" below and `docs/P0-INTEGRATION.md`). Verify full CI on the audit commit and inspect `native-fingerprints.json` in the dependency-evidence artifact. Then the only remaining P0-D step is the owner's GO/NO-GO on issue #4 for the proposed disposition. Do not merge before that GO is recorded; do not start P1 without a separate GO.
 
 ## CI trigger efficiency
 
@@ -160,3 +160,13 @@ When complete, update `docs/P0-INTEGRATION.md`, issue #4 and this handoff; run f
 - CI actually run at the pre-handoff HEAD: two workflow runs listed above; lightweight gates passed and heavy jobs were skipped.
 - Latest full code CI evidence: 11/11 passed at `9870d94`, as recorded in the existing issue history and PR description.
 - Files to update next: primarily `docs/P0-INTEGRATION.md`, issue #4, and this `CLAUDE.md`.
+
+## Native audit checkpoint — 17 December 2026
+
+- Start head: `b8b1339` (docs-only; changes gates green, PR #1 draft, mergeable/clean, no reviews). Branch protection/rulesets API returns 403 to this integration; required checks could not be read directly.
+- New audit: `native_fingerprints()` in `scripts/apktool-audit.py` reads the 10 AAPT binaries' bytes (no extraction/execution) and fails closed unless embedded Expat/libpng/zlib/clang/runtime markers match. Two regression tests added; local suite 40/40 on Python 3.13.
+- Verified facts: P0 executes only `prebuilt/linux/aapt2_64` (via `apktool b`); framework jar is data-only. aapt2 family embeds Expat 2.6.4, libpng 1.6.44, Chromium zlib 1.3.0.1, clang 20; aapt1 family Expat 2.5.0, libpng 1.6.39, zlib 1.2.13, clang 17. Linux binaries statically link Ubuntu eglibc; Windows use mingw-w64; macOS link only libSystem.
+- Expat: AOSP "special licensing" flag is due to GFDL documentation (`doc/xmlwf.xml`); compiled sources are MIT. Resolved for P0 (no redistribution).
+- Unknown/bounded: exact fork commit for the Jul 2025 AAPT2 binaries (no matching public branch in iBotPeaches/platform_frameworks_base; versions also differ from android-16.0.0_r3). Full static-link closure not publicly obtainable.
+- Deferred gates (before redistribution/production/untrusted input): static glibc LGPL relinking, full NOTICE bundle, legal review, native advisories (OSV: Expat 2.6.4 → 40, libpng 1.6.44 → 13 records).
+- Recommendation recorded: GO for P0 closure with those gates binding. Needs owner GO/NO-GO on issue #4 (risk acceptance is the owner's decision). PR #1 remains draft.

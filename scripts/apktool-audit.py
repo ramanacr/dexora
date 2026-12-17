@@ -3,6 +3,7 @@ from collections import Counter
 from pathlib import Path
 import hashlib
 import json
+import re
 import sys
 import urllib.request
 import zipfile
@@ -30,6 +31,52 @@ def verify_prebuilt_source(inventory):
     if found != PREBUILT_GIT_BLOBS:
         raise ValueError("Released prebuilt assets differ from tagged upstream Git blobs")
     return {"status": "MATCH", "upstream_tag": "v2.12.1", "git_blobs": found}
+
+# Version markers observed in the exact v2.12.1 prebuilt bytes. They identify statically linked
+# components by self-reported version strings; they are not a complete static-link manifest.
+NATIVE_MARKERS = {
+    "expat": re.compile(rb"expat_(\d+\.\d+\.\d+)"),
+    "libpng": re.compile(rb"libpng version (\d+\.\d+\.\d+)"),
+    "zlib": re.compile(rb"deflate (\d+\.\d+\.\d+(?:\.\d+)?) Copyright"),
+    "clang": re.compile(rb"clang version (\d+\.\d+\.\d+)"),
+}
+STATIC_RUNTIME_MARKERS = {
+    "glibc_static": b"GLIBC_PRIVATE",
+    "ubuntu_eglibc": b"launchpad.net/ubuntu/+source/eglibc",
+    "mingw_w64": b"Mingw-w64 runtime failure",
+}
+AAPT1 = {"expat": ["2.5.0"], "libpng": ["1.6.39"], "zlib": ["1.2.13"]}
+AAPT2 = {"expat": ["2.6.4"], "libpng": ["1.6.44"], "zlib": ["1.3.0.1"]}
+LINUX = ["glibc_static", "ubuntu_eglibc"]
+EXPECTED_NATIVE = {
+    "prebuilt/linux/aapt": {**AAPT1, "clang": ["17.0.2"], "runtime": LINUX},
+    "prebuilt/linux/aapt_64": {**AAPT1, "clang": ["17.0.2"], "runtime": LINUX},
+    "prebuilt/linux/aapt2": {**AAPT2, "clang": ["20.0.0"], "runtime": LINUX},
+    "prebuilt/linux/aapt2_64": {**AAPT2, "clang": ["20.0.0"], "runtime": LINUX},
+    "prebuilt/macosx/aapt_64": {**AAPT1, "clang": [], "runtime": []},
+    "prebuilt/macosx/aapt2_64": {**AAPT2, "clang": [], "runtime": []},
+    "prebuilt/windows/aapt.exe": {**AAPT1, "clang": [], "runtime": ["mingw_w64"]},
+    "prebuilt/windows/aapt_64.exe": {**AAPT1, "clang": [], "runtime": ["mingw_w64"]},
+    "prebuilt/windows/aapt2.exe": {**AAPT2, "clang": [], "runtime": ["mingw_w64"]},
+    "prebuilt/windows/aapt2_64.exe": {**AAPT2, "clang": [], "runtime": ["mingw_w64"]},
+}
+
+
+def native_fingerprint(data):
+    found = {name: sorted({m.decode() for m in rx.findall(data)}) for name, rx in NATIVE_MARKERS.items()}
+    found["runtime"] = [name for name, marker in STATIC_RUNTIME_MARKERS.items() if marker in data]
+    return found
+
+
+def native_fingerprints(jar):
+    """Fingerprint embedded native tools by reading bytes only; never extracts or executes them."""
+    with zipfile.ZipFile(jar) as archive:
+        found = {name: native_fingerprint(archive.read(name)) for name in EXPECTED_NATIVE if name in archive.namelist()}
+    if found != EXPECTED_NATIVE:
+        drift = sorted(k for k in set(found) | set(EXPECTED_NATIVE) if found.get(k) != EXPECTED_NATIVE.get(k))
+        raise ValueError(f"Embedded native component markers drifted: {drift}")
+    return {"status": "MATCH", "method": "byte-string version markers; not a linker manifest", "assets": found}
+
 
 def archive_inventory(jar):
     with jar.open("rb") as stream:
@@ -109,6 +156,7 @@ def main():
     inventory = archive_inventory(jar)
     write_json(out / "archive-inventory.json", inventory)
     write_json(out / "prebuilt-source-match.json", verify_prebuilt_source(inventory))
+    write_json(out / "native-fingerprints.json", native_fingerprints(jar))
     components = maven_components(json.loads(bom.read_text(encoding="utf-8")))
     write_json(out / "maven-components.json", components)
     write_json(out / "osv-results.json", query_osv(components))

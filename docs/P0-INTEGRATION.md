@@ -1,5 +1,5 @@
 # P0 integration evidence
-Status: fixture execution passed; final dependency review and merge pending. Two independent Ubuntu hosted runners use fresh API 35 AVDs and disposable signing keys; the final job compares canonical decoded manifest/resource/Smali digests and tool provenance. APKs and keys are not uploaded. Unit tests are mandatory. Android SDK packages include moving revisions (emulator, system image and platform-tools); record sdkmanager inventory. Reproducibility is scoped to decoded content, not APK bytes or full behavioral equivalence.
+Status: fixture execution passed; per-binary native audit complete (17 December 2026); owner GO/NO-GO on the P0-D disposition and merge pending. Two independent Ubuntu hosted runners use fresh API 35 AVDs and disposable signing keys; the final job compares canonical decoded manifest/resource/Smali digests and tool provenance. APKs and keys are not uploaded. Unit tests are mandatory. Android SDK packages include moving revisions (emulator, system image and platform-tools); record sdkmanager inventory. Reproducibility is scoped to decoded content, not APK bytes or full behavioral equivalence.
 
 Font verification: the fixture exposes actual TextView.getTextSize() pixels via accessibility; the external verifier independently calculates expected pixels using adb display density and fixed font scale 1.0. This is fixture readback, not generic visual font measurement. Original, unchanged control and patched screenshots/XML are retained.
 
@@ -60,9 +60,57 @@ Review the enhanced audit artifact on the new head. Reconcile exact Maven/embedd
 - Expat's explicit special-licensing warning must be referred for a licensing/legal determination before treating the native tool dependency audit as fully cleared. Do not claim that a source build recipe alone resolves that condition.
 - Before any future product/package redistribution of Apktool, AAPT/AAPT2, framework JARs, or SDK/JDK tools, perform a separate distribution-specific review: obtain exact binary SBOM/build provenance, resolve all transitive component versions and notices, preserve required notices/source offers, and obtain legal review for Expat and any mixed-license components.
 
-### P0-D status
+### P0-D status (superseded by the 17 December 2026 per-binary review below)
 
 **Not yet closed.** Technical fixture and reproducibility checks pass on the current PR head (11/11 jobs). The native source build recipes and important license metadata are now better documented, but exact static-link component/version/notice closure and the Expat licensing disposition remain unresolved. Keep issue #4 open and PR #1 draft; do not merge or start P1 until this gate has a defensible final disposition.
+
+## Per-binary native fingerprint and Expat licensing review, 17 December 2026
+
+Method: the pinned Apktool 2.12.1 JAR (SHA-256 66cf4524…aeafa, re-verified) was downloaded to scratch storage outside the repository; the 11 `prebuilt/` members were inspected with `file`, `readelf`, `llvm-objdump`/`objdump` and byte-string search only. Nothing was executed or committed. The CI audit now repeats this without extraction or execution (`native_fingerprints()` in `scripts/apktool-audit.py`, output `native-fingerprints.json`) and fails closed if any expected marker drifts or an asset is missing. Markers are self-reported version strings compiled into the libraries; they are strong evidence of which component release was linked, not a linker map.
+
+### Which assets P0 actually executes
+
+- Apktool selects `/prebuilt/<os>/aapt[2][_64][.exe]` by OS and JVM bitness and uses aapt2 by default (`AaptManager.getAaptBinary`, `OSDetection.is64Bit`, v2.12.1 source). On the hosted Ubuntu x86-64 runner with a 64-bit JVM, `apktool b` runs **`prebuilt/linux/aapt2_64`**. `apktool d` does not invoke aapt.
+- `prebuilt/android-framework.jar` is read as data (it contains only `AndroidManifest.xml` and `resources.arsc`; no code, no notice file).
+- The other nine binaries are present in the JAR but are not executed by P0. The initial fixture build uses the separately installed SDK build-tools 35.0.0 `aapt2` (Android SDK terms; not part of this table).
+
+### Per-asset evidence
+
+| Asset | SHA-256 | Format / linkage | Expat | libpng | zlib | Toolchain / runtime markers | P0 use |
+|---|---|---|---|---|---|---|---|
+| linux/aapt2_64 | a5ee6003d22529fa94f3da3b791e9a3ead30c2aca66994938e81d2c93f05c8fd | ELF x86-64, fully static | 2.6.4 | 1.6.44 | 1.3.0.1 | Android clang/LLD 20.0.0 (r547379); static glibc from Ubuntu eglibc sysroot (GCC 4.7.3 Ubuntu/Linaro, GCC 4.8.3 crt); libc++abi/libunwind; protobuf | **Executed by `apktool b`** |
+| linux/aapt2 | faf32ecb2f7a460d327bce1e979ea74c95ac2a7776f3736b4bd9fc8a0fb6e51d | ELF i386, fully static | 2.6.4 | 1.6.44 | 1.3.0.1 | same as above | Not executed |
+| linux/aapt_64 | e5df8d2bfbccef9664f3cb4ec808e6bb51c4cc1af4e9b28050a9bf29ae6d61b0 | ELF x86-64, fully static | 2.5.0 | 1.6.39 | 1.2.13 | Android clang/LLD 17.0.2 (r487747c); static Ubuntu eglibc | Not executed |
+| linux/aapt | 8d6406e72502fd616ee235ebe2ae11b77c6906613b4e6c8a8dc44e42c3715ec6 | ELF i386, fully static | 2.5.0 | 1.6.39 | 1.2.13 | same as aapt_64 | Not executed |
+| macosx/aapt2_64 | 5da28e9fb72bfd3452c56f21ddd084787e1833cdf27e99b7588bbd4aba6585ca | Mach-O universal x86-64+arm64; only `libSystem.B.dylib` | 2.6.4 | 1.6.44 | 1.3.0.1 | — | Not executed |
+| macosx/aapt_64 | 63a8cade4592228846abb89b64ade8af29ab8b8626b5ec8ae068b8128f199b4f | Mach-O universal; only `libSystem.B.dylib` | 2.5.0 | 1.6.39 | 1.2.13 | — | Not executed |
+| windows/aapt2_64.exe | b39c3ec3f8cba2ce36749546802a60141f879c950b308a92c759daf5cab2c843 | PE32+ x86-64; imports Windows system/UCRT DLLs only | 2.6.4 | 1.6.44 | 1.3.0.1 | mingw-w64 v6.x runtime + winpthreads, GCC 4.8.3 runtime | Not executed |
+| windows/aapt2.exe | 12cd2ec10cd568b179d7d0f713455f2f5438e66dbd9d8fa119e833d5208460b4 | PE32+ **x86-64** despite the 32-bit name | 2.6.4 | 1.6.44 | 1.3.0.1 | same as above | Not executed |
+| windows/aapt_64.exe | 768dfea5d31f6b4c7c4d4d119fe8e1398d7fd3dfa96c49fca89be7db09352e68 | PE32+ x86-64 | 2.5.0 | 1.6.39 | 1.2.13 | mingw-w64 runtime | Not executed |
+| windows/aapt.exe | 8ad3b32443cc34d33e9227df12ad2ff6ea21fac76fedc7119df447d31c130b4a | PE32 i386 | 2.5.0 | 1.6.39 | 1.2.13 | mingw-w64 v6.x runtime | Not executed |
+| android-framework.jar | 1ef3b7ae9e0dd44d01958e798a75593e8ed1a948e309932b30a691312867249f | ZIP with manifest + resources.arsc | n/a | n/a | n/a | AOSP framework-res data (API 36 commit e2bcde7) | Read as resource data |
+
+### Provenance findings
+
+- **Source fork, not pristine AOSP.** Apktool's `INTERNAL.md` (v2.12.1) states the binaries are built from the modified fork https://github.com/iBotPeaches/platform_frameworks_base with Apktool-specific relaxations, then stripped, with libc++ forced static. Its listed source tags (aapt2 `android-14.0.0_r54`, aapt1 `android-14.0.0_r2`) are stale for aapt2: the binaries embed clang 20 and the update commit 1340499 says Android 16.
+- **AAPT2 corresponding-source commit not located.** Public fork branches are `main` (2023-07), `apktool_14.0.0` (2023-10) and `apktool-3.0.x`/`3.0.2`/`3.1` (Sep 2025 onwards). None was found that corresponds to the July 2025 aapt2 binaries in 2.12.1. The binaries also do not match the `android-16.0.0_r3` third-party versions (AOSP Expat METADATA there is R_2_7_1 and zlib.h is 1.3.1, versus embedded 2.6.4 and 1.3.0.1), confirming they came from an earlier, unidentified AOSP snapshot. Exact binary-to-source mapping is therefore **unknown**; only the embedded component release versions are verified.
+- **AAPT1** binaries (clang 17.0.2) are consistent with the documented `android-14.0.0_r2` + `apktool_14.0.0` fork era; not independently reproduced.
+- AOSP's zlib is the Chromium fork (`external/zlib` METADATA); the embedded `1.3.0.1` is that fork's version string, not an upstream madler tag.
+- No reproducible-build record, linker map, SBOM or toolchain attestation is published upstream for any of these binaries.
+
+### Licensing disposition (engineering assessment, not legal advice)
+
+- **Expat — resolved for P0 use.** AOSP's warning (`external/expat` Android.bp/METADATA at android-16.0.0_r3: `license_type: BY_EXCEPTION_ONLY`, `license_note: "contains GFDL documentation"`) arises from GFDL-licensed documentation. In upstream libexpat R_2_6_4 the only GFDL file is `expat/doc/xmlwf.xml`; the three files AOSP compiles into `libexpat` (`xmlparse.c`, `xmlrole.c`, `xmltok.c`) each state "Licensed under the MIT license", and `COPYING` is MIT. The GFDL documentation is not compiled into the AAPT binaries. Conclusion: the Expat code in these binaries is MIT; its only obligation is to retain the copyright/permission notice when redistributing. P0 does not redistribute, so P0 incurs no Expat obligation. Confirm with counsel/opensource-licensing before any future redistribution.
+- **Statically linked glibc (Linux binaries) — redistribution-only question.** The Linux binaries embed Ubuntu eglibc (LGPL-2.1-or-later) statically. LGPL static linking can require relinkable object files or equivalent when *distributing* the combined executable. That obligation sits with distributors (Apktool upstream today). P0 only downloads and runs the tool, so it is not triggered; it must be resolved before Dexora ships or mirrors these binaries.
+- **Other declared components** (upstream licences, for future NOTICE work; not verified per object): libpng (libpng-2.0/PNG Reference Library licence), Chromium zlib (Zlib), protobuf (BSD-3-Clause), LLVM libc++/libc++abi/libunwind/compiler-rt (Apache-2.0 WITH LLVM-exception), GCC runtime objects (GPL-3.0 WITH GCC-exception-3.1), mingw-w64 runtime/winpthreads (ZPL-2.1/MIT-style mix), AOSP libraries and framework resources (Apache-2.0), Apktool fork patches (Apache-2.0).
+
+### Security applicability of embedded native versions
+
+OSV commit queries on 17 December 2026 (time-dependent; may over-include): Expat R_2_6_4 → 40 records (e.g. CVE-2024-8176, CVE-2025-59375); Expat R_2_5_0 → 46; libpng v1.6.44 → 13 (e.g. CVE-2025-64505, CVE-2025-65018); libpng v1.6.39 → 11; madler zlib v1.2.13 → 5 (CVE-2023-45853 is minizip, not linked by AAPT); Chromium zlib 1.3.0.1 has no upstream tag to query. P0 runs `aapt2_64` only on the project-owned, generated fixture, so these parser flaws have no untrusted-input path in P0 scope. This is a **hard gate for P1+**: Dexora must not run these prebuilt AAPT binaries on untrusted/third-party APKs without a sandbox and current, provenance-verified builds.
+
+### Proposed P0-D disposition
+
+Every item is now classified: verified (asset identity, executed asset, embedded component versions, Expat code licence, non-redistribution), unknown-but-bounded (exact AAPT2 source commit and full static-link closure; not obtainable from public upstream evidence), and deferred to a redistribution/production gate (glibc LGPL relinking, full NOTICE bundle, native advisories, legal review). Recommendation: **GO for P0 closure** on the basis that P0 is a CI-only, non-redistributing, trusted-fixture reference, with the deferred items recorded as binding gates before any redistribution, production use or untrusted input. Accepting these residual unknowns is an owner risk decision; PR #1 stays draft and unmerged until the owner records GO/NO-GO on issue #4.
 
 ## CI docs-only commit gate correction, 16 December 2026
 
