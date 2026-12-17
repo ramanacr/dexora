@@ -88,14 +88,20 @@ These are fixes to the matcher's rules, not to thresholds; the evaluation pairs 
 
 ## P7-B — real corpus builds
 
-- Corpus: `bench/corpus.json`, 7 GPL-3.0 apps × 4 tags (AntennaPod, Catima, Fossify Calendar, Fossify File
-  Manager, Fossify Gallery, NewPipe, Aegis). Each tag is pinned by full commit SHA and the SHA-256 of that tag's
-  `gradle-wrapper.jar`. Etar was surveyed and excluded: its release build does not minify. Seven apps are
-  selected so that failed cells can be dropped while keeping the ≥5 apps × ≥3 tags floor.
+- Corpus: `bench/corpus.json`, 8 apps × 4 tags: AntennaPod, Fossify Calendar, Fossify File Manager, Fossify
+  Gallery, Tusky, MaterialFiles (GPL-3.0), Markor (Apache-2.0) and Trail Sense (MIT). Each tag is pinned by full
+  commit SHA and the SHA-256 of that tag's `gradle-wrapper.jar`. Eight apps are selected so that failed cells can
+  be dropped while keeping the ≥5 apps × ≥3 tags floor.
+- Excluded after survey: Etar (release build does not minify); Catima, NewPipe and Aegis (their R8 rules say
+  `-dontobfuscate`, so releases keep original names and a tag pair would not test re-obfuscation; found when the
+  first trial build produced no `mapping.txt`). Patching their rules was rejected: the corpus measures releases as
+  upstream builds them.
 - Pairs: consecutive tags per app. The first pair of each app is calibration (weights may be tuned there); the
   rest are evaluation pairs, the only ones the gates read.
 - Selection rules, checked in CI before any build (`python -m dexora.bench.corpus check`): an allowed licence,
-  release minification on, JVM-only sources, a committed Gradle wrapper.
+  release minification on, no `-dontobfuscate` in any rules file of the source tree, JVM-only sources, a
+  committed Gradle wrapper. Rules inside dependencies cannot be checked statically; a build without a
+  `mapping.txt` fails its cell.
 - Builds: `.github/workflows/bench.yml` jobs `corpus-plan` and `build-corpus`, manual dispatch only.
   - Each cell fetches the app at its pinned commit with plain `git fetch` and no credentials, checks the wrapper
     jar hash, and runs only the R8 task (`:app:minify<Variant>WithR8`). No APK is packaged or signed.

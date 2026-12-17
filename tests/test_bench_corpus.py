@@ -63,6 +63,17 @@ class CheckAppTests(unittest.TestCase):
         nomod = app(self.tmp / 'nm', {'LICENSE': GPL3, 'gradlew': ''})
         self.assertEqual(corpus.check_app(nomod, 'app'), ['minify'])
 
+    def test_check_app_requires_obfuscation(self):
+        base = {'LICENSE': GPL3, 'gradlew': '', 'app/build.gradle': GROOVY_ON}
+        plain = app(self.tmp / 'p', {**base, 'app/proguard-rules.pro': '-keep class a.B { *; }\n'})
+        self.assertEqual(corpus.check_app(plain, 'app'), [])
+        commented = app(self.tmp / 'c', {**base, 'app/proguard-rules.pro': '# -dontobfuscate\n'})
+        self.assertEqual(corpus.check_app(commented, 'app'), [])
+        names = app(self.tmp / 'n', {**base, 'app/proguard-rules.pro': '-keep class a.B\n  -dontobfuscate\n'})
+        self.assertEqual(corpus.check_app(names, 'app'), ['obfuscation'])
+        shared = app(self.tmp / 's', {**base, 'proguard/common.pro': '-dontobfuscate\n'})
+        self.assertEqual(corpus.check_app(shared, 'app'), ['obfuscation'])
+
 
 class CorpusLoadTests(unittest.TestCase):
     def corpus(self, apps=5, tags=3):

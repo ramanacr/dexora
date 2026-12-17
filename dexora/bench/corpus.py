@@ -68,6 +68,20 @@ def non_jvm(repo_dir: Path) -> bool:
     return False
 
 
+_DONTOBFUSCATE = re.compile(r'^\s*-dontobfuscate\b', re.M)
+
+
+def obfuscates(repo_dir: Path) -> bool:
+    """False when any ProGuard/R8 rules file in the source tree turns renaming off: such a release keeps its
+    original names, so its tag pairs measure nothing. Rules shipped inside dependencies cannot be seen here;
+    a build without a mapping.txt fails collection instead."""
+    for p in Path(repo_dir).rglob('*'):
+        if p.suffix in ('.pro', '.cfg', '.txt') and p.is_file() and 'build' not in p.relative_to(repo_dir).parts \
+                and _DONTOBFUSCATE.search(p.read_text(encoding='utf-8', errors='replace')):
+            return False
+    return True
+
+
 def check_app(repo_dir: Path, module: str) -> list[str]:
     """Failed selection rules for a checked-out candidate (empty: it passes)."""
     fail = []
@@ -75,6 +89,8 @@ def check_app(repo_dir: Path, module: str) -> list[str]:
         fail.append('licence')
     if not minify_on(repo_dir, module):
         fail.append('minify')
+    if not obfuscates(repo_dir):
+        fail.append('obfuscation')
     if non_jvm(repo_dir):
         fail.append('non_jvm')
     if not (Path(repo_dir) / 'gradlew').is_file():
