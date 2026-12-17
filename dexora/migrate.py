@@ -190,7 +190,7 @@ def match_with_context(old, new_methods, *, siblings=(), keep=frozenset(), new_b
     A tie between look-alikes in different classes is decided by where the class went; a tie inside it is not.
     With `old_methods`, an answer is withdrawn when it confidently matches back to a different v1 method."""
     got, ev = match_method(old, new_methods, keep=keep)
-    ev['context'] = ev['reverse'] = None
+    ev['context'] = ev['reverse'] = ev['kept_name'] = None
     if got is None and ev['candidates']:
         got = _by_context(old, new_methods, ev, siblings, keep, new_by_class, cache)
     if got is not None and old_methods is not None:
@@ -218,7 +218,20 @@ def _by_context(old, new_methods, ev, siblings, keep, new_by_class, cache):
         return None
     pool = new_by_class.get(cls, []) if new_by_class is not None else [m for m in new_methods if m['class'] == cls]
     ev['context'] = {'class': cls, 'votes': n, 'anchors': anchors}
-    return match_method(old, pool, keep=keep)[0]
+    got = match_method(old, pool, keep=keep)[0]
+    if got is None and kept_name(old['name']):
+        want = normalize_descriptor(old['descriptor'], keep)
+        same = [m for m in pool if m['name'] == old['name'] and normalize_descriptor(m['descriptor'], keep) == want]
+        if len(same) == 1:
+            got = same[0]
+            ev['kept_name'] = _member(got)
+    return got
+
+
+def kept_name(name):
+    """A name the obfuscator left alone: R8 hands out 1-3 letter names, so a longer one (or a constructor /
+    initializer) survived a keep rule or is not renamed. Only used inside a class the anchors already chose."""
+    return name in ('<init>', '<clinit>') or len(name) >= 4
 
 
 def _precondition(op, m):

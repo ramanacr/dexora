@@ -67,7 +67,7 @@ def answers(old, v2_list, v2_by_member, keep, expected=None, *, siblings=(), v2_
     side = lambda m: None if m is None else {'member': m, 'sims': _rounded(migrate.feature_sims(old, v2_by_member[m]))}
     evidence = {'candidates': ev['candidate_count'], 'best': side(top[0]['member'] if top else None),
                 'second': side(top[1]['member'] if len(top) > 1 else None),
-                'truth': side(expected if expected in v2_by_member else None), 'context': ev['context'], 'reverse': ev['reverse']}
+                'truth': side(expected if expected in v2_by_member else None), 'context': ev['context'], 'reverse': ev['reverse'], 'kept_name': ev['kept_name']}
     return {'dexora': _member(got), 'baseline': _member(baseline.match(old, v2_list, keep=keep)),
             'pinned': mem if mem in v2_by_member else None}, evidence
 

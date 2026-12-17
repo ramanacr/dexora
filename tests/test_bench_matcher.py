@@ -197,6 +197,26 @@ class ContextMatchTests(unittest.TestCase):
         v2 = self.v2 + [f('Lp/p;', 'q2')]
         self.assertIsNone(self.match(v2=v2)[0])
 
+    def test_kept_name_breaks_a_tie_inside_the_voted_class(self):
+        f = self.f
+        v1 = [f('La/a;', 'getAlpha')] + self.v1[1:]
+        v2 = self.v2 + [f('Lp/p;', 'getAlpha')]
+        got, ev = self.match(v1=v1, v2=v2)
+        self.assertEqual((got['class'], got['name']), ('Lp/p;', 'getAlpha'))
+        self.assertEqual(ev['kept_name'], 'Lp/p;->getAlpha()I')
+
+    def test_obfuscator_short_name_is_not_evidence(self):
+        f = self.f
+        v1 = [f('La/a;', 'ab')] + self.v1[1:]
+        v2 = self.v2 + [f('Lp/p;', 'ab')]
+        self.assertIsNone(self.match(v1=v1, v2=v2)[0])
+
+    def test_kept_name_outside_the_voted_class_is_not_used(self):
+        f = self.f
+        v1 = [f('La/a;', 'getAlpha')] + self.v1[1:]
+        v2 = self.v2 + [f('Lp/p;', 'q2'), f('Lr/r;', 'getAlpha')]
+        self.assertIsNone(self.match(v1=v1, v2=v2)[0])
+
 
 class MutualBestTests(unittest.TestCase):
     """An answer is withdrawn when the chosen v2 method confidently matches back to a different v1 method."""
