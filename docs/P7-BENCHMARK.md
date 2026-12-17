@@ -85,3 +85,24 @@ to stay the same. The real corpus, with months of changes between tags, is where
    are unchanged, and the P5 benchmark is unchanged (fingerprint 7/0/0, selector 5/0/2, pinned 2/0/5).
 
 These are fixes to the matcher's rules, not to thresholds; the evaluation pairs of P7-B have not been seen.
+
+## P7-B — real corpus builds
+
+- Corpus: `bench/corpus.json`, 7 GPL-3.0 apps × 4 tags (AntennaPod, Catima, Fossify Calendar, Fossify File
+  Manager, Fossify Gallery, NewPipe, Aegis). Each tag is pinned by full commit SHA and the SHA-256 of that tag's
+  `gradle-wrapper.jar`. Etar was surveyed and excluded: its release build does not minify. Seven apps are
+  selected so that failed cells can be dropped while keeping the ≥5 apps × ≥3 tags floor.
+- Pairs: consecutive tags per app. The first pair of each app is calibration (weights may be tuned there); the
+  rest are evaluation pairs, the only ones the gates read.
+- Selection rules, checked in CI before any build (`python -m dexora.bench.corpus check`): an allowed licence,
+  release minification on, JVM-only sources, a committed Gradle wrapper.
+- Builds: `.github/workflows/bench.yml` jobs `corpus-plan` and `build-corpus`, manual dispatch only.
+  - Each cell fetches the app at its pinned commit with plain `git fetch` and no credentials, checks the wrapper
+    jar hash, and runs only the R8 task (`:app:minify<Variant>WithR8`). No APK is packaged or signed.
+  - `build-corpus` has `permissions: {}` and no secrets. The app's Gradle build is untrusted code on a shared
+    runner: Dexora's own code is downloaded again after the build for collection, and collection refuses symlinks.
+    This limits accidents; it is not a security boundary.
+  - Only `dex/classes*.dex`, `mapping.txt` and `source-methods.json` (declared methods, over-approximated from the
+    Java/Kotlin sources) are kept, each SHA-256 recorded in `manifest.json`. They go to the Actions cache under
+    `bench-corpus-<app>-<sha>-jdk<jdk>-<collector>-v1`, never to an artifact, and are re-verified on restore.
+- Third-party code is indexed DEX-only via baksmali. Apktool and AAPT never process it.

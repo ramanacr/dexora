@@ -58,3 +58,103 @@ jobs:
             out-synth/synthetic-report.md
           if-no-files-found: warn
           retention-days: 14
+  corpus-plan:
+    # P7-B: manual only. Emits the build matrix and Dexora's own package; never runs on push or pull_request.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      collector: ${{ steps.plan.outputs.collector }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate the corpus and emit one cell per (app, tag)
+        id: plan
+        run: |
+          echo "matrix=$(python3 -m dexora.bench.corpus matrix bench/corpus.json)" >> "$GITHUB_OUTPUT"
+          echo "collector=$(cat dexora/bench/corpus.py dexora/bench/source.py | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+      - name: Hand the build cells Dexora's own package (no third-party content)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dexora-bench-code
+          path: dexora/
+          if-no-files-found: error
+          retention-days: 1
+  build-corpus:
+    # Builds a third-party app from its public source at a pinned commit. Its Gradle build is untrusted code:
+    # no token permissions, no secrets, no checkout credentials. Only the R8 task runs (no packaging, no
+    # signing), and Apktool/AAPT never see this code. Outputs (DEX, mapping.txt, source-methods.json) go to the
+    # Actions cache, never to an artifact.
+    needs: corpus-plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions: {}
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        cell: ${{ fromJSON(needs.corpus-plan.outputs.matrix) }}
+    env:
+      APP: ${{ matrix.cell.app }}
+      REPO: ${{ matrix.cell.repo }}
+      MODULE: ${{ matrix.cell.module }}
+      TASK: ${{ matrix.cell.task }}
+      JDK: ${{ matrix.cell.jdk }}
+      TAG: ${{ matrix.cell.tag }}
+      SHA: ${{ matrix.cell.sha }}
+      WRAPPER_SHA256: ${{ matrix.cell.wrapper_sha256 }}
+      OUT: bench-corpus/${{ matrix.cell.app }}/${{ matrix.cell.sha }}
+    steps:
+      - name: Look up a cached build
+        id: cached
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: bench-corpus/${{ matrix.cell.app }}/${{ matrix.cell.sha }}
+          key: bench-corpus-${{ matrix.cell.app }}-${{ matrix.cell.sha }}-jdk${{ matrix.cell.jdk }}-${{ needs.corpus-plan.outputs.collector }}-v1
+      - name: Fetch Dexora's package (pre-build copy)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: dexora-bench-code
+          path: ${{ runner.temp }}/pre/dexora
+      - name: Verify a cached build against its manifest
+        if: steps.cached.outputs.cache-hit == 'true'
+        run: cd "$RUNNER_TEMP/pre" && python3 -m dexora.bench.corpus verify "$GITHUB_WORKSPACE/$OUT"
+      - name: Fetch the app source at the pinned commit, without credentials
+        if: steps.cached.outputs.cache-hit != 'true'
+        run: |
+          git init -q app
+          git -C app -c credential.helper= fetch -q --depth 1 --no-tags "$REPO" "$SHA"
+          git -C app checkout -q --detach FETCH_HEAD
+          test "$(git -C app rev-parse HEAD)" = "$SHA"
+          echo "$WRAPPER_SHA256  app/gradle/wrapper/gradle-wrapper.jar" | sha256sum --check
+      - name: Licence, minify and JVM-only checks
+        if: steps.cached.outputs.cache-hit != 'true'
+        run: cd "$RUNNER_TEMP/pre" && python3 -m dexora.bench.corpus check "$GITHUB_WORKSPACE/app" "$MODULE"
+      - name: Run only the R8 task (untrusted build)
+        if: steps.cached.outputs.cache-hit != 'true'
+        run: |
+          jh="JAVA_HOME_${JDK}_X64"
+          export JAVA_HOME="${!jh}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          cd app
+          ./gradlew --no-daemon --stacktrace "$TASK"
+      - name: Fetch Dexora's package again (the build may have touched the runner)
+        if: steps.cached.outputs.cache-hit != 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: dexora-bench-code
+          path: ${{ runner.temp }}/post/dexora
+      - name: Keep only DEX, mapping.txt and declared source methods
+        if: steps.cached.outputs.cache-hit != 'true'
+        run: |
+          cd "$RUNNER_TEMP/post"
+          python3 -m dexora.bench.corpus collect "$GITHUB_WORKSPACE/app" "$MODULE" "$GITHUB_WORKSPACE/$OUT" \
+            --app "$APP" --tag "$TAG" --sha "$SHA"
+      - name: Save to the Actions cache (never an artifact)
+        if: steps.cached.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: bench-corpus/${{ matrix.cell.app }}/${{ matrix.cell.sha }}
+          key: bench-corpus-${{ matrix.cell.app }}-${{ matrix.cell.sha }}-jdk${{ matrix.cell.jdk }}-${{ needs.corpus-plan.outputs.collector }}-v1
