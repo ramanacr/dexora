@@ -135,3 +135,42 @@ taken over by the shared library's `formatSize` (another package, another name, 
 the baseline both answer it, which the truth counts as a wrong answer on a deleted method. Two matchable wrongs
 remain (`WindowInsetsAnimationCompat$Impl30.getAlpha` → a gesture listener's `getScaleFactor`, and a dav4jvm
 `GroupMembership$Factory.create` → another factory). A rule for these single cases would be fitting to them.
+
+### Evaluation result — NO-GO
+
+Run [50103509608](https://github.com/ramanacr/dexora/actions/runs/50103509608), matcher frozen at `194df2c`,
+12 evaluation pairs (6 apps × 2), each evaluated twice.
+
+| strategy | correct | wrong | rejected | deleted rejected | precision | coverage | wrong-rate |
+|---|---|---|---|---|---|---|---|
+| dexora | 3848 | 21 | 1923 | 50/53 | 99.46% | 66.47% | 0.36% |
+| baseline | 2025 | 25 | 3741 | 51/53 | 98.78% | 34.98% | 0.43% |
+| pinned | 2115 | 38 | 3636 | 53/53 | 98.24% | 36.53% | 0.65% |
+
+| gate | threshold | result | |
+|---|---|---|---|
+| corpus_size | ≥5 apps × ≥3 tags | 6 × 4 | pass |
+| dexora_wrong_rate | ≤0.5% | 0.36% | pass |
+| dexora_deleted_wrong | 0 | 3 | **fail** |
+| dexora_coverage | ≥80% | 66.47% | **fail** |
+| versus_baseline | more coverage at ≤ wrong-rate | 66.47% vs 34.98%, 0.36% vs 0.43% | pass |
+| repeat | identical reports | identical except timing | pass |
+
+**Verdict: NO-GO.** Thresholds are not relaxed and the matcher is not retuned on these pairs; doing either would
+make the number meaningless.
+
+What the evaluation shows (read after the freeze, for this record only):
+- Dexora roughly doubles the baseline's coverage at a lower wrong-rate on every pair, so the evidence-based
+  matcher is better than name/shape pinning. It does not reach 80%.
+- Per-pair coverage spreads from 34.83% (MaterialFiles v1.7.4 → v1.7.5) to 93.60% (Markor v2.16.0 → v2.16.1).
+  The calibration pairs (72–93%) were not representative of the harder evaluation pairs.
+- Rejection causes on evaluation pairs: truth ranked below another candidate 837, no candidate passes the
+  normalised-descriptor filter 764 (38 on calibration), best below score or margin 220, exact tie 98, mutual
+  best withdrawn 4. The descriptor filter is the largest structural gap: when R8 changes a signature between
+  releases (argument removal, class merging, a type kept in one release and renamed in the other), the true
+  method is never a candidate.
+- The 3 wrong answers on deleted methods are all Tusky RecyclerView adapter methods (`bindViewHolder`,
+  `onBindViewHolder`, a `QueuedMedia` constructor) answered with a look-alike in another class.
+
+Any next attempt needs a new matcher change justified on calibration pairs and **new, unseen evaluation pairs**
+(later tags), because these 12 have now been read. That is an owner decision.

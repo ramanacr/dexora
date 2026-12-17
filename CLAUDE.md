@@ -105,7 +105,7 @@ Commit cadence:
 
 ## Current next action
 
-**P0–P6 are implemented and merged. P7 (real-world matcher benchmark) is approved and in progress** — see the P7 section at the end and `docs/superpowers/plans/2026-12-17-p7-benchmark.md`. Do not start new scope (e.g. the .NET 10 product, third-party APKs, redistribution) without a separate owner decision. The P0-D gates below remain binding before any redistribution, production use or untrusted input.
+**P0–P6 are implemented and merged. P7-A (synthetic) is GO; P7-B (real corpus) is NO-GO on its first evaluation — see the P7-B result section at the end. P7-C waits for the owner's API key and spend cap** — see the P7 section at the end and `docs/superpowers/plans/2026-12-17-p7-benchmark.md`. Do not start new scope (e.g. the .NET 10 product, third-party APKs, redistribution) without a separate owner decision. The P0-D gates below remain binding before any redistribution, production use or untrusted input.
 
 ## CI trigger efficiency
 
@@ -211,3 +211,18 @@ Owner gave GO for P1, then "Continue with all phases till its completion" and "k
 - Hard gates (evaluation pairs only): ≥5 apps × ≥3 tags; Dexora wrong-rate ≤0.5% and 0 on deleted cases; coverage ≥80%; beats the Morphe-style baseline on coverage at equal or lower wrong-rate; identical reports across two evaluation repeats. Synthetic gate: 0 wrong. A failed gate is recorded as NO-GO; thresholds are never relaxed and weights are tuned on calibration pairs only.
 - P7-C (live Claude planner cost) runs only after the owner adds an `ANTHROPIC_API_KEY` repository secret and sets a spend cap.
 - Design: `docs/superpowers/specs/2026-12-17-p7-benchmark-design.md`. Plan: `docs/superpowers/plans/2026-12-17-p7-benchmark.md`. Design PR: #15.
+
+## P7-B result — 17 December 2026
+
+- P7-A merged in PR #16 (`a20c9a3`); synthetic gate GO (CI run 50067793573).
+- P7-B (PR #17): 6 apps × 4 tags built from source by R8 in CI (`bench/corpus.json`); only reports are published.
+- Matcher changes were driven by calibration pairs only (anchor propagation, mutual best, kept names inside the
+  anchored class; truth rules for compiler-made and ambiguous methods). Thresholds were never changed.
+  Final calibration run 50102324162: coverage 80.57%, wrong-rate 0.10%.
+- Gated evaluation run 50103509608 (matcher frozen at `194df2c`): **NO-GO**. Coverage 66.47% (gate ≥80%),
+  3 wrong answers on deleted methods (gate 0). Wrong-rate 0.36%, beats the baseline (34.98%), and both repeats
+  are identical. Details: `docs/P7-BENCHMARK.md`, "Evaluation result — NO-GO".
+- Largest gap: 764 evaluation cases where R8 changed the signature, so the descriptor filter drops the truth.
+- These 12 evaluation pairs are now spent. A further attempt needs a calibration-justified matcher change and
+  new, unseen evaluation pairs (later tags); that requires an owner decision. Do not retune on the spent pairs
+  or relax a gate.
