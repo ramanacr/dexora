@@ -48,7 +48,7 @@ call-site context, fingerprinting rejects rather than guessing (unit-tested).
 
 Both static and emulator repeats build and sign v2, decode v1 and v2 with pinned Apktool,
 run the benchmark on the real decoded trees (gate as above), apply the migrated P0 spec to v2,
-rebuild, sign and re-decode it (re-decoded index digest must equal the applied digest;
+rebuild, sign and re-decode it (re-decoded index must equal the applied index apart from re-encoded rewritten XML;
 postconditions; diff invariant), and on the API 35 emulator check label, 24 sp mode text,
 unchanged marker **and the untouched decoy line "BETA: OFF"**. `compare-evidence.py` requires the
 benchmark and the v2 result to be identical across clean repeats. The decoded v2 text tree is

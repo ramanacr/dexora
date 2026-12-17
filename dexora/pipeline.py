@@ -85,6 +85,17 @@ def build_fixture(src, aapt, android, d8, w):
     with zipfile.ZipFile(w/'unsigned.apk','a',compression=zipfile.ZIP_DEFLATED) as z: z.write(dex/'classes.dex','classes.dex')
     return w/'unsigned.apk'
 
+def rebuild_equivalent(spec, resolved, applied_db, post_db):
+    """After rebuild+re-decode, the index must equal the applied tree's index, except raw-byte hashes of
+    XML resource files the spec rewrote (Apktool re-encodes them; canonical content is checked separately)."""
+    xml={r['file'] for op,r in zip(spec['operations'],resolved) if op['op']=='set_string_resource'}
+    d=index.diff(applied_db,post_db)
+    core.require(set(d)<={'files','meta'},'Rebuilt index differs from applied index: '+','.join(sorted(d)))
+    core.require(all(r[0]=='source_digest' for r in d.get('meta',{}).get('removed',[])+d.get('meta',{}).get('added',[])),'Index metadata differs after rebuild')
+    files=sorted({r[0] for r in d.get('files',{}).get('removed',[])+d.get('files',{}).get('added',[])})
+    core.require(set(files)<=xml,'Rebuilt file differs from applied file: '+','.join(sorted(set(files)-xml)))
+    return files
+
 def index_and_check(decoded, db, patched):
     digest=index.build(decoded,db); con=index.connect(db)
     try: facts=index.fixture_facts(con)
@@ -162,15 +173,15 @@ def main(argv=None):
                 vspec=transform.load(sp); expect=ui_expect(vspec)
                 decoded=w/name; decode(original,decoded); pre=w/(name+'-pre.db'); index.build(decoded,pre)
                 applied=transform.apply(vspec,decoded,pre); m=applied['manifest']
-                applied_digest=index.build(decoded,w/(name+'-applied.db')); expected_snapshot=core.content_snapshot(decoded)
+                applied_db=w/(name+'-applied.db'); index.build(decoded,applied_db); expected_snapshot=core.content_snapshot(decoded)
                 unsigned=w/(name+'-unsigned.apk'); run(java_jar(apktool)+['b',decoded,'-o',unsigned])
                 dest=out/(name+'.apk'); entry=sign(unsigned,dest)
                 check=w/(name+'-check'); decode(dest,check)
                 core.require(core.content_snapshot(check)==expected_snapshot,f'{name}: unexpected decoded difference after rebuild')
                 post=w/(name+'-post.db'); post_digest=index.build(check,post)
-                core.require(post_digest==applied_digest,f'{name}: rebuilt index differs from applied index')
+                reencoded=rebuild_equivalent(vspec,applied['resolved'],applied_db,post)
                 transform.verify(vspec,check,post,m); changed=sorted(transform.check_diff(vspec,applied['resolved'],pre,post))
-                entry.update(spec=sp.relative_to(ROOT).as_posix() if sp.is_relative_to(ROOT) else sp.name,resolved=applied['resolved'],changed_tables=changed,
+                entry.update(spec=sp.relative_to(ROOT).as_posix() if sp.is_relative_to(ROOT) else sp.name,resolved=applied['resolved'],changed_tables=changed,reencoded_xml=reencoded,
                              index_digest=post_digest,ui_expect=expect,decoded_postconditions='PASS',
                              semantic_sha256=hashlib.sha256(json.dumps({'manifest':m,'content':expected_snapshot},sort_keys=True).encode()).hexdigest())
                 report['matrix'][name]=entry; record()
@@ -189,14 +200,14 @@ def main(argv=None):
                 v1db=w/'bench-v1.db'; index.build(v1dec,v1db); pre=w/'bench-v2-pre.db'; index.build(v2dec,pre)
                 p0=transform.load(SPEC); migrated,notes=migrate.migrate_spec(p0,v1db,pre)
                 applied=transform.apply(migrated,v2dec,pre); m=applied['manifest']
-                applied_digest=index.build(v2dec,w/'bench-v2-applied.db'); expected_snapshot=core.content_snapshot(v2dec)
+                v2_applied=w/'bench-v2-applied.db'; index.build(v2dec,v2_applied); expected_snapshot=core.content_snapshot(v2dec)
                 unsigned=w/'v2-patched-unsigned.apk'; run(java_jar(apktool)+['b',v2dec,'-o',unsigned])
                 dest=out/'v2-patched.apk'; entry=sign(unsigned,dest); check=w/'v2-patched-check'; decode(dest,check)
                 core.require(core.content_snapshot(check)==expected_snapshot,'v2-patched: unexpected decoded difference after rebuild')
                 post=w/'bench-v2-post.db'; post_digest=index.build(check,post)
-                core.require(post_digest==applied_digest,'v2-patched: rebuilt index differs from applied index')
+                reencoded=rebuild_equivalent(migrated,applied['resolved'],v2_applied,post)
                 transform.verify(migrated,check,post,m); changed=sorted(transform.check_diff(migrated,applied['resolved'],pre,post))
-                entry.update(migration=notes,resolved=applied['resolved'],changed_tables=changed,index_digest=post_digest,
+                entry.update(migration=notes,resolved=applied['resolved'],changed_tables=changed,index_digest=post_digest,reencoded_xml=reencoded,
                              ui_expect=dict(ui_expect(p0),extra=['BETA: OFF']),decoded_postconditions='PASS',
                              semantic_sha256=hashlib.sha256(json.dumps({'manifest':m,'content':expected_snapshot},sort_keys=True).encode()).hexdigest())
                 bench['v2_patched']=entry; record()
