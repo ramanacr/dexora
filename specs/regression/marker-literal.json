@@ -1,0 +1,9 @@
+{
+  "spec_version": 1,
+  "package": "com.dexora.fixture",
+  "description": "Regression: replace one string literal in the method that uses it; nothing else changes.",
+  "operations": [
+    {"op": "replace_string_literal", "target": {"uses_string": "UNCHANGED: READY"},
+     "expect": "UNCHANGED: READY", "value": "UNCHANGED: STEADY", "count": 1}
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "spec_version": 1,
+  "package": "com.dexora.fixture",
+  "description": "Must be rejected: the expected current label is wrong.",
+  "operations": [
+    {"op": "set_string_resource", "name": "app_name", "expect": "Some Other App", "value": "Dexora Rebrand"}
+  ]
+}

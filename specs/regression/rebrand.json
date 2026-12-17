@@ -1,0 +1,8 @@
+{
+  "spec_version": 1,
+  "package": "com.dexora.fixture",
+  "description": "Regression: rebrand only; large text and marker must stay unchanged.",
+  "operations": [
+    {"op": "set_string_resource", "name": "app_name", "expect": "Dexora Fixture", "value": "Dexora Rebrand"}
+  ]
+}

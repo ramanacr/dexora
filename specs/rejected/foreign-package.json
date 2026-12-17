@@ -1,0 +1,8 @@
+{
+  "spec_version": 1,
+  "package": "com.example.thirdparty",
+  "description": "Must be rejected: outside the project-owned fixture scope.",
+  "operations": [
+    {"op": "set_string_resource", "name": "app_name", "expect": "Dexora Fixture", "value": "Other"}
+  ]
+}

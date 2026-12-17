@@ -1,0 +1,10 @@
+{
+  "spec_version": 1,
+  "package": "com.dexora.fixture",
+  "description": "Regression: enable large text only, selected semantically; label and marker unchanged.",
+  "operations": [
+    {"op": "set_boolean_return",
+     "target": {"returns": "Z", "shape": "const/4 0x0|return", "called_by": {"uses_string": "MODE: LARGE"}},
+     "expect": false, "value": true}
+  ]
+}
