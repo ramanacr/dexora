@@ -2,6 +2,12 @@ name: P7 benchmark
 on:
   push:
   workflow_dispatch:
+    inputs:
+      split:
+        description: 'calibration: tune on calibration pairs only (no gates). all: evaluate twice, assemble, gate.'
+        type: choice
+        options: [calibration, all]
+        default: calibration
 permissions:
   contents: read
 concurrency:
@@ -66,6 +72,7 @@ jobs:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       collector: ${{ steps.plan.outputs.collector }}
+      pairs: ${{ steps.plan.outputs.pairs }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -75,6 +82,9 @@ jobs:
         run: |
           echo "matrix=$(python3 -m dexora.bench.corpus matrix bench/corpus.json)" >> "$GITHUB_OUTPUT"
           echo "collector=$(cat dexora/bench/corpus.py dexora/bench/source.py | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+          echo "pairs=$(python3 -m dexora.bench.corpus pairs bench/corpus.json --split "$SPLIT")" >> "$GITHUB_OUTPUT"
+        env:
+          SPLIT: ${{ inputs.split }}
       - name: Hand the build cells Dexora's own package (no third-party content)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -158,3 +168,92 @@ jobs:
         with:
           path: bench-corpus/${{ matrix.cell.app }}/${{ matrix.cell.sha }}
           key: bench-corpus-${{ matrix.cell.app }}-${{ matrix.cell.sha }}-jdk${{ matrix.cell.jdk }}-${{ needs.corpus-plan.outputs.collector }}-v1
+  evaluate:
+    # Scores one version pair per cell from two cached builds (restored read-only, re-verified against their
+    # manifests). Uploads that pair's report only: method identifiers and match outcomes, no app code.
+    needs: [corpus-plan, build-corpus]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        cell: ${{ fromJSON(needs.corpus-plan.outputs.pairs) }}
+        repeat: ${{ fromJSON(inputs.split == 'all' && '[1, 2]' || '[1]') }}
+    name: evaluate ${{ matrix.cell.app }} ${{ matrix.cell.v1 }} r${{ matrix.repeat }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Restore the v1 build
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: bench-corpus/${{ matrix.cell.app }}/${{ matrix.cell.sha1 }}
+          key: bench-corpus-${{ matrix.cell.app }}-${{ matrix.cell.sha1 }}-jdk${{ matrix.cell.jdk }}-${{ needs.corpus-plan.outputs.collector }}-v1
+          fail-on-cache-miss: true
+      - name: Restore the v2 build
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: bench-corpus/${{ matrix.cell.app }}/${{ matrix.cell.sha2 }}
+          key: bench-corpus-${{ matrix.cell.app }}-${{ matrix.cell.sha2 }}-jdk${{ matrix.cell.jdk }}-${{ needs.corpus-plan.outputs.collector }}-v1
+          fail-on-cache-miss: true
+      - name: Fetch pinned baksmali jars (SHA-256 verified, fail closed)
+        run: python3 -m dexora.bench.tools bench/tools.json "$RUNNER_TEMP/baksmali"
+      - name: Score the pair
+        env:
+          APP: ${{ matrix.cell.app }}
+          V1: ${{ matrix.cell.v1 }}
+          SPLIT: ${{ inputs.split }}
+        run: |
+          python3 -m dexora.bench.run evaluate --corpus bench/corpus.json --cache bench-corpus \
+            --baksmali "$RUNNER_TEMP/baksmali" --out out-pair --split "$SPLIT" --pair "$APP" "$V1"
+          mkdir -p upload && cp out-pair/bench-report.json "upload/pair-$APP-$V1.json"
+      - name: Upload the pair report only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dexora-p7-pair-r${{ matrix.repeat }}-${{ matrix.cell.app }}-${{ matrix.cell.v1 }}
+          path: upload/
+          if-no-files-found: error
+          retention-days: 14
+  assemble:
+    # Merges each repeat's pair reports in corpus order and applies the hard gates; with split=all, also the
+    # repeat gate (two independent evaluations must agree apart from timing). A failed gate fails this job.
+    needs: evaluate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: dexora-p7-pair-r1-*
+          path: pairs-r1
+          merge-multiple: true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: inputs.split == 'all'
+        with:
+          pattern: dexora-p7-pair-r2-*
+          path: pairs-r2
+          merge-multiple: true
+      - name: Assemble, gate and compare
+        env:
+          SPLIT: ${{ inputs.split }}
+        run: |
+          python3 -m dexora.bench.run assemble pairs-r1/*.json --corpus bench/corpus.json --split "$SPLIT" --out out-r1
+          if [ "$SPLIT" = all ]; then
+            python3 -m dexora.bench.run assemble pairs-r2/*.json --corpus bench/corpus.json --split all --out out-r2
+            python3 -m dexora.bench.run compare out-r1/bench-report.json out-r2/bench-report.json --corpus bench/corpus.json
+          fi
+      - name: Upload the benchmark reports only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dexora-p7-bench-${{ inputs.split }}
+          path: |
+            out-r1/bench-report.json
+            out-r1/bench-report.md
+            out-r2/bench-report.json
+            out-r2/bench-report.md
+          if-no-files-found: warn
+          retention-days: 30

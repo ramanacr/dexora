@@ -117,6 +117,13 @@ class CorpusLoadTests(unittest.TestCase):
                                     'sha': '0' * 40, 'wrapper_sha256': 'f' * 64})
         self.assertEqual(len({(c['app'], c['tag']) for c in cells}), 15)
 
+    def test_pair_matrix_carries_cache_keys(self):
+        cells = corpus.pair_matrix(corpus.load(self.write(self.corpus(apps=5, tags=3))), split='calibration')
+        self.assertEqual(len(cells), 5)
+        self.assertEqual(cells[0], {'app': 'a0', 'v1': 'v0', 'v2': 'v1', 'sha1': '0' * 40, 'sha2': '0' * 39 + '1',
+                                    'split': 'calibration', 'jdk': '17'})
+        self.assertEqual(len(corpus.pair_matrix(corpus.load(self.write(self.corpus())), split='all')), 10)
+
     def test_pairs_split(self):
         pairs = corpus.pairs(corpus.load(self.write(self.corpus(apps=5, tags=4))))
         mine = [p for p in pairs if p['app'] == 'a0']

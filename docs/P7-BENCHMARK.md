@@ -88,14 +88,14 @@ These are fixes to the matcher's rules, not to thresholds; the evaluation pairs 
 
 ## P7-B — real corpus builds
 
-- Corpus: `bench/corpus.json`, 7 apps × 4 tags: Fossify Calendar, Fossify File Manager, Fossify Gallery, Tusky,
-  MaterialFiles (GPL-3.0), Markor (Apache-2.0) and Trail Sense (MIT). Each tag is pinned by full commit SHA and the
-  SHA-256 of that tag's `gradle-wrapper.jar`. Seven apps are selected so that failed cells can be dropped while
-  keeping the ≥5 apps × ≥3 tags floor.
+- Corpus: `bench/corpus.json`, 6 apps × 4 tags: Fossify Calendar, Fossify File Manager, Fossify Gallery, Tusky,
+  MaterialFiles (GPL-3.0) and Markor (Apache-2.0). Each tag is pinned by full commit SHA and the SHA-256 of that
+  tag's `gradle-wrapper.jar`. Three of the six share Fossify's code base; that is a known limit on diversity.
 - Excluded after survey: Etar (release build does not minify); Catima, NewPipe and Aegis (their R8 rules say
   `-dontobfuscate`, so releases keep original names and a tag pair would not test re-obfuscation; found when the
   first trial build produced no `mapping.txt`); AntennaPod (3.11.0–3.12.0 have `-dontobfuscate` in
-  `app/proguard.cfg`, caught by the CI check on the full tree). Patching their rules was rejected: the corpus measures releases as
+  `app/proguard.cfg`, caught by the CI check on the full tree); Trail Sense (all four builds produced no `mapping.txt`: renaming is
+  switched off outside its own rules files). Patching their rules was rejected: the corpus measures releases as
   upstream builds them.
 - Pairs: consecutive tags per app. The first pair of each app is calibration (weights may be tuned there); the
   rest are evaluation pairs, the only ones the gates read.

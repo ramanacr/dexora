@@ -188,11 +188,19 @@ def matrix(data: dict) -> list[dict]:
             for a in data['apps'] for t in a['tags']]
 
 
+def pair_matrix(data: dict, split: str = 'all') -> list[dict]:
+    """One evaluation cell per version pair: the two cached builds it restores and the pair's split."""
+    jdk = {a['id']: a['jdk'] for a in data['apps']}
+    return [{**p, 'jdk': jdk[p['app']]} for p in pairs(data) if split == 'all' or p['split'] == split]
+
+
 def main(argv=None) -> int:
     import argparse
     ap = argparse.ArgumentParser(prog='python -m dexora.bench.corpus')
     sub = ap.add_subparsers(dest='cmd', required=True)
     m = sub.add_parser('matrix'); m.add_argument('corpus')
+    pm = sub.add_parser('pairs'); pm.add_argument('corpus'); pm.add_argument('--split', default='all',
+                                                                        choices=('all', 'calibration', 'evaluation'))
     c = sub.add_parser('check'); c.add_argument('repo_dir'); c.add_argument('module')
     k = sub.add_parser('collect')
     for name in ('repo_dir', 'module', 'out'):
@@ -203,6 +211,8 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     if args.cmd == 'matrix':
         print(json.dumps(matrix(load(Path(args.corpus))), separators=(',', ':')))
+    elif args.cmd == 'pairs':
+        print(json.dumps(pair_matrix(load(Path(args.corpus)), args.split), separators=(',', ':')))
     elif args.cmd == 'check':
         failures = check_app(Path(args.repo_dir), args.module)
         for f in failures:

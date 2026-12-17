@@ -82,9 +82,10 @@ def evaluate_pair(app, v1, v2, split, cases, labels, v1_feats, v2_feats, keep=fr
             'timing': {'seconds': round(time.perf_counter() - t0, 3)}}
 
 
-def aggregate(pairs):
-    """Sum counts over evaluation pairs only (calibration pairs never count toward a gate), then derive metrics."""
-    ev = [p for p in pairs if p['split'] == 'evaluation']
+def aggregate(pairs, split='evaluation'):
+    """Sum counts over one split's pairs, then derive metrics. Gates read the default, evaluation pairs only:
+    calibration pairs never count toward a gate (a calibration run aggregates its own pairs for tuning)."""
+    ev = [p for p in pairs if p['split'] == split]
     out = {}
     for s in STRATEGIES:
         c = dict.fromkeys(COUNT_KEYS, 0)
@@ -161,7 +162,7 @@ def render_markdown(rep):
     a = rep['aggregate']
     out = [f"# Dexora P7 benchmark ({rep['kind']})", '',
            f"Verdict: **{rep['verdict']}**" + (f" (failing gates: {', '.join(rep['gates'])})" if rep['gates'] else ''),
-           '', f"Evaluation pairs: {a['pairs']}", '',
+           '', f"{'Calibration' if rep['verdict'] == 'CALIBRATION' else 'Evaluation'} pairs: {a['pairs']}", '',
            '| strategy | correct | wrong | rejected | deleted rejected | precision | coverage | wrong-rate |',
            '|---|---|---|---|---|---|---|---|']
     for s in STRATEGIES:
