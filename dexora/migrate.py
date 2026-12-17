@@ -182,15 +182,26 @@ def match_method(old, new_methods, *, keep=frozenset()):
 CONTEXT_MIN_ANCHORS, CONTEXT_MIN_SHARE, CONTEXT_MAX_SIBLINGS = 2, 2 / 3, 40
 
 
-def match_with_context(old, new_methods, *, siblings=(), keep=frozenset(), new_by_class=None, cache=None):
+def match_with_context(old, new_methods, *, siblings=(), keep=frozenset(), new_by_class=None, cache=None,
+                       old_methods=None):
     """`match_method`, then anchor propagation for a rejected method: its sibling methods (same v1 class) that
     match confidently vote for a v2 class; with >= CONTEXT_MIN_ANCHORS anchors and a >= CONTEXT_MIN_SHARE majority,
     the method is matched again among that class's methods only, under the same score, margin and identity rules.
-    A tie between look-alikes in different classes is decided by where the class went; a tie inside it is not."""
+    A tie between look-alikes in different classes is decided by where the class went; a tie inside it is not.
+    With `old_methods`, an answer is withdrawn when it confidently matches back to a different v1 method."""
     got, ev = match_method(old, new_methods, keep=keep)
-    ev['context'] = None
-    if got is not None or not ev['candidates']:
-        return got, ev
+    ev['context'] = ev['reverse'] = None
+    if got is None and ev['candidates']:
+        got = _by_context(old, new_methods, ev, siblings, keep, new_by_class, cache)
+    if got is not None and old_methods is not None:
+        back = match_method(got, old_methods, keep=keep)[0]
+        if back is not None and _member(back) != _member(old):
+            ev['reverse'] = _member(back)
+            return None, ev
+    return got, ev
+
+
+def _by_context(old, new_methods, ev, siblings, keep, new_by_class, cache):
     cache = {} if cache is None else cache
     votes = {}
     for sib in sorted(siblings, key=_member)[:CONTEXT_MAX_SIBLINGS]:
@@ -201,14 +212,13 @@ def match_with_context(old, new_methods, *, siblings=(), keep=frozenset(), new_b
             votes[cache[key]['class']] = votes.get(cache[key]['class'], 0) + 1
     anchors = sum(votes.values())
     if not votes:
-        return None, ev
+        return None
     cls, n = max(sorted(votes.items()), key=lambda kv: kv[1])
     if n < CONTEXT_MIN_ANCHORS or n < CONTEXT_MIN_SHARE * anchors:
-        return None, ev
+        return None
     pool = new_by_class.get(cls, []) if new_by_class is not None else [m for m in new_methods if m['class'] == cls]
-    got, inner = match_method(old, pool, keep=keep)
     ev['context'] = {'class': cls, 'votes': n, 'anchors': anchors}
-    return got, ev
+    return match_method(old, pool, keep=keep)[0]
 
 
 def _precondition(op, m):

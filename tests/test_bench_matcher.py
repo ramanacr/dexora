@@ -196,3 +196,19 @@ class ContextMatchTests(unittest.TestCase):
         f = self.f
         v2 = self.v2 + [f('Lp/p;', 'q2')]
         self.assertIsNone(self.match(v2=v2)[0])
+
+
+class MutualBestTests(unittest.TestCase):
+    """An answer is withdrawn when the chosen v2 method confidently matches back to a different v1 method."""
+    f = staticmethod(ContextMatchTests.f)
+
+    def test_answer_owned_by_another_v1_method_is_rejected(self):
+        f = self.f
+        gone = f('La/a;', 'thousand', ['size'], ('const-string', 'invoke', 'return'))
+        kept = f('Lc/c;', 'format', ['size', 'unit'], ('const-string', 'const-string', 'invoke', 'return'))
+        new = [f('Lc/c;', 'format', ['size', 'unit'], ('const-string', 'const-string', 'invoke', 'return'))]
+        self.assertIsNotNone(migrate.match_method(gone, new)[0])  # alone, it is a confident look-alike
+        got, ev = migrate.match_with_context(gone, new, old_methods=[gone, kept])
+        self.assertIsNone(got)
+        self.assertEqual(ev['reverse'], 'Lc/c;->format()I')
+        self.assertIsNotNone(migrate.match_with_context(kept, new, old_methods=[gone, kept])[0])

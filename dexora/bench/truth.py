@@ -54,6 +54,9 @@ def label_pair(m1, m2, src2_methods, src1_methods=None):
     cls_name2 = {(x.orig_class, x.orig_name) for x in r2}
     name_desc2 = Counter((x.orig_name, x.orig_desc) for x in r2)
     any2 = {(x.orig_class, x.orig_name) for x in m2.methods}  # includes inline frames
+    names1 = {(x.orig_class, x.orig_name) for x in m1.methods}
+    # Same-class, same-descriptor methods new in v2: a vanished v1 method may have been renamed to one of them.
+    newcomers2 = {(x.orig_class, x.orig_desc) for x in r2 if (x.orig_class, x.orig_name) not in names1}
     out = {}
     for x in r1:
         key = obf_member(m1, x)
@@ -70,5 +73,7 @@ def label_pair(m1, m2, src2_methods, src1_methods=None):
             out[key] = Label('no_truth'); continue
         if src1_methods is not None and (x.orig_class, x.orig_name) not in src1_methods:
             out[key] = Label('no_truth'); continue  # not visible in v1 source (library, generated): no evidence
+        if (x.orig_class, x.orig_desc) in newcomers2:
+            out[key] = Label('no_truth'); continue  # renamed or replaced: names cannot tell
         out[key] = Label('deleted')
     return out

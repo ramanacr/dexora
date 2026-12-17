@@ -112,6 +112,17 @@ class TruthTests(unittest.TestCase):
         self.assertEqual(lab['La/a;->f()V'].kind, 'no_truth')   # not visible in v1 source either
         self.assertEqual(lab['La/a;->a(La/b;I)Ljava/lang/String;'].kind, 'matchable')  # unaffected
 
+    def test_same_signature_newcomer_makes_deletion_ambiguous(self):
+        # v2 adds a new ()V method to Service: `gone()` may have been renamed to it, or replaced by it. Names cannot
+        # tell, so the case has no truth (for every strategy) instead of "the right answer is to reject".
+        text = (R8 / 'mapping-v2.txt').read_text(encoding='utf-8').replace(
+            '    12:12:void dup():90:90 -> h\n', '    12:12:void dup():90:90 -> h\n    13:13:void renamedGone():50:50 -> s\n')
+        m2 = mapping.parse(text)
+        src1 = {('com.ex.Service', 'gone')}
+        lab = truth.label_pair(self.m1, m2, self.src2, src1)
+        self.assertEqual(lab['La/a;->d()V'].kind, 'no_truth')
+        self.assertEqual(truth.label_pair(self.m1, self.m2, self.src2, src1)['La/a;->d()V'].kind, 'deleted')
+
     def test_dollar_names_are_compiler_made(self):
         for name in ('setupTabs$lambda$2$1', 'write$Self$commons_release', 'setOnScroll$gallery_24_fossRelease'):
             self.assertTrue(truth.is_synthetic('a.B', name), name)
