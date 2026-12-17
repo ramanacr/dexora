@@ -1,0 +1,1 @@
+Local packaged prototype: Python unittest discovery ran 27 tests, all passed. Android integration and GitHub CI not yet verified. This is a summary, not a remote CI log. No actual APK created or signed.

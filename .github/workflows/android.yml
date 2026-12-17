@@ -1,0 +1,169 @@
+name: P0 Android integration
+on:
+  push:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, ready_for_review]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-p0-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - name: Detect code changes in this push or initial PR
+        id: filter
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            base="$BASE_SHA"
+          else
+            base="$BEFORE_SHA"
+          fi
+          if [[ -z "$base" || "$base" =~ ^0+$ ]]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed="$(git diff --name-only "$base" "$HEAD_SHA")"
+          if printf '%s\n' "$changed" | grep -Eq '^(dexora/|fixture/|tests/|scripts/|\.github/workflows/android\.yml$)'; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+  dependency-evidence:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Verify released Apktool archive and resolve published dependencies
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p audit-evidence
+          jar="$RUNNER_TEMP/apktool.jar"
+          curl --fail --location --retry 3 --output "$jar" https://github.com/iBotPeaches/Apktool/releases/download/v2.12.1/apktool_2.12.1.jar
+          echo "66cf4524a4a45a7f56567d08b2c9b6ec237bcdd78cee69fd4a59c8a0243aeafa  $jar" | sha256sum --check
+          mvn --version | tee audit-evidence/maven-version.txt
+          mvn -B -f scripts/apktool-audit-pom.xml org.apache.maven.plugins:maven-dependency-plugin:3.8.1:tree -Dscope=runtime -DoutputFile="$PWD/audit-evidence/dependency-tree.txt"
+          mvn -B -f scripts/apktool-audit-pom.xml org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeBom -DincludeTestScope=false -DincludeProvidedScope=false -DincludeSystemScope=false -DoutputFormat=json -DoutputDirectory="$PWD/audit-evidence"
+          python3 scripts/apktool-audit.py "$jar" audit-evidence/bom.json audit-evidence
+      - name: Upload dependency metadata only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dexora-dependency-evidence
+          path: audit-evidence/
+          if-no-files-found: error
+          retention-days: 14
+  static:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        repeat: [1, 2]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: python3 -m unittest discover -s tests -v
+      - name: Install build-only toolchain
+        run: bash scripts/android-setup.sh static
+      - name: Build and verify original, control, and patched APK
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 -m dexora.pipeline --sdk "$ANDROID_HOME" --apktool-jar "$RUNNER_TEMP/dexora-tools/apktool.jar" --output out-ci 2>&1 | tee evidence/pipeline.log
+      - name: Upload static evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dexora-static-${{ matrix.repeat }}
+          path: |
+            evidence/
+            out-ci/report.json
+          if-no-files-found: warn
+          retention-days: 14
+  compare-static:
+    needs: [changes, static]
+    if: needs.changes.outputs.code == 'true' && needs.static.result == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: dexora-static-*
+          path: repeats
+      - run: python3 scripts/compare-evidence.py repeats --static
+  runtime:
+    needs: [changes, compare-static]
+    if: needs.changes.outputs.code == 'true' && needs.compare-static.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        repeat: [1, 2]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: bash scripts/android-setup.sh runtime
+      - name: Install emulator host dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libpulse0 libnss3 libx11-6 libxcomposite1 libxcursor1 libxi6 libxtst6 libxrandr2 libxrender1 libgl1 libegl1 libgbm1 libdbus-1-3 libasound2t64 libxcb-cursor0 libxkbcommon-x11-0
+          ldd "$ANDROID_HOME/emulator/emulator" | tee evidence/emulator-ldd.txt
+      - name: Enable and verify KVM
+        shell: bash
+        run: |
+          set -euxo pipefail
+          if [ ! -c /dev/kvm ]; then sudo modprobe kvm; sudo modprobe kvm_intel || sudo modprobe kvm_amd; fi
+          test -c /dev/kvm
+          sudo chmod 0666 /dev/kvm
+          ls -l /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check 2>&1 | tee evidence/accel-check.txt
+      - name: Run dedicated emulator verification
+        run: bash scripts/android-ci.sh
+      - name: Upload runtime evidence only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dexora-runtime-${{ matrix.repeat }}
+          path: |
+            evidence/
+            out-ci/report.json
+            out-ci/*.png
+            out-ci/*.xml
+          if-no-files-found: warn
+          retention-days: 14
+  compare-runtime:
+    needs: [changes, runtime]
+    if: needs.changes.outputs.code == 'true' && needs.runtime.result == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: dexora-runtime-*
+          path: repeats
+      - run: python3 scripts/compare-evidence.py repeats
