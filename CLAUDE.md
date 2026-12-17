@@ -31,7 +31,7 @@ Hard boundaries:
 
 ## Current project state
 
-PR #1 is open and marked draft. Base is `main`; head is `feature/p0-foundation`. The latest substantive audit checkpoint before this handoff-only update is `6163f81a26a5bc7dee87073db9c9a5e53ec89f29`. Re-query GitHub before acting; this SHA and CI state may have changed.
+PR #1 was merged into `main` on 2026-12-17 (merge commit `2311ebb62e38ecac973bf653456168e999d44da5`); issue #4 is closed as completed. The historical notes below describe the state before the merge. The latest substantive audit checkpoint before this handoff-only update is `6163f81a26a5bc7dee87073db9c9a5e53ec89f29`. Re-query GitHub before acting; this SHA and CI state may have changed.
 
 Issues #2 and #3 were closed. Issue #4 remains open:
 https://github.com/ramanacr/dexora/issues/4
@@ -105,7 +105,7 @@ Commit cadence:
 
 ## Current next action
 
-P0 gates satisfied: owner GO for P0-D (gates binding) and full CI green at `5c61c96`. Merge PR #1 using the owner-authorised permission, confirm the merge commit, close issue #4. Then stop: P1 requires a separate owner GO. The binding gates (static glibc LGPL relinking, full NOTICE bundle, legal review, native advisories) apply before any redistribution, production use or untrusted input.
+**P0 is complete and merged. Do nothing further until the owner gives a separate GO for P1.** When P1 starts, re-read the binding gates below before any redistribution, production use or untrusted input.
 
 ## CI trigger efficiency
 
@@ -173,3 +173,11 @@ When complete, update `docs/P0-INTEGRATION.md`, issue #4 and this handoff; run f
 - Push fixed by owner; `666d115` and `5c61c96` pushed (lease on `b8b1339`).
 - Full CI at `5c61c96`: unit run 50022498786 (changes + 4 core jobs) success; Android integration run 50022498787 attempt 2 success, 8/8 jobs. Attempt 1 `dependency-evidence` failed only because Maven Central returned HTTP 429 while resolving maven-dependency-plugin; the failed job was re-run unchanged and passed.
 - Evidence artifact 17099929346 (SHA-256 70d07904d4b3bd4f93d574c3d8d05f0b690014aefad4a5a77deb4e34ec53721c, independently matched): `native-fingerprints.json` MATCH for all 10 AAPT binaries, `prebuilt-source-match.json` MATCH, OSV 29 components, only Guava GHSA-xxph-c9ww-hj94 (unchanged). Runtime artifact 17101461147 reports 14/14/24 actual px = expected.
+
+## P0 closure — 17 December 2026
+
+- PR #1 merged into `main` at 2026-12-17T09:47:34Z as merge commit `2311ebb62e38ecac973bf653456168e999d44da5` (head `e71b6c1`, merged with an exact-head guard after the head, mergeability and check runs were re-checked).
+- Final CI on `e71b6c1`: full `ready_for_review` runs passed, Android integration 50023602827 (8/8) and unit 50023602764 (5/5). Code validation at `5c61c96`: unit 50022498786 and Android 50022498787 (attempt 2 after a Maven Central HTTP 429).
+- Issue #4 closed as completed with the evidence: https://github.com/ramanacr/dexora/issues/4#issuecomment-7801937779
+- Owner decision: GO for P0-D with these gates binding before any redistribution, production use or untrusted input: static glibc LGPL relinking, full NOTICE bundle, legal review, native advisories (Expat/libpng in the AAPT binaries).
+- P1 has not started. It requires a separate owner GO.
