@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dexora"
+version = "0.6.0"
+description = "Reference implementation for deterministic, verified transformation of the project-owned Android fixture"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+claude = ["anthropic"]
+
+[project.scripts]
+dexora = "dexora.cli:main"
+
+[tool.setuptools]
+packages = ["dexora"]

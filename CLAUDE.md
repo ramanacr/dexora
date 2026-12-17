@@ -105,7 +105,7 @@ Commit cadence:
 
 ## Current next action
 
-**P0 is complete and merged. Do nothing further until the owner gives a separate GO for P1.** When P1 starts, re-read the binding gates below before any redistribution, production use or untrusted input.
+**P0–P6 are implemented and merged (owner GO for P1 and "continue with all phases", 17 Dec 2026).** No further phase is defined. Do not start new scope (e.g. the .NET 10 product, third-party APKs, redistribution) without a separate owner decision. The P0-D gates below remain binding before any redistribution, production use or untrusted input.
 
 ## CI trigger efficiency
 
@@ -181,3 +181,16 @@ When complete, update `docs/P0-INTEGRATION.md`, issue #4 and this handoff; run f
 - Issue #4 closed as completed with the evidence: https://github.com/ramanacr/dexora/issues/4#issuecomment-7801937779
 - Owner decision: GO for P0-D with these gates binding before any redistribution, production use or untrusted input: static glibc LGPL relinking, full NOTICE bundle, legal review, native advisories (Expat/libpng in the AAPT binaries).
 - P1 has not started. It requires a separate owner GO.
+
+## P1–P6 implementation — 17 December 2026
+
+Owner gave GO for P1, then "Continue with all phases till its completion" and "keep merging P3 through P6 as CI passes". Stayed in the dependency-free Python reference (the verified Android harness is Python); a .NET port remains a separate decision. Each phase went through its own branch, draft PR, full CI (unit 5 jobs, Android integration 8 jobs incl. two clean emulator repeats) and a merge guarded on the exact head commit.
+
+- P1 SQLite index (`dexora/index.py`, docs/P1-INDEX.md): PR #6, merged `7a2bbcc`. Real decoded fixture snapshot in `tests/data/fixture-decoded/` (from CI run 50026488483).
+- P2 semantic transformations (`dexora/transform.py`, `specs/p0-fixture.json`, docs/P2-TRANSFORM.md): PR #7, merged `c13633d`.
+- P3 plans with hash-bound human approval (`dexora/plan.py`, docs/P3-PLAN.md): PR #8, merged `d3d8b3d`. Offline planner in CI; optional Claude planner (lazy `anthropic` import, `claude-opus-5-5`, structured output, refusal fallbacks), tested with a fake client only — no API calls in CI.
+- P4 regression matrix (`specs/regression`, `specs/rejected`, `--matrix`, docs/P4-REGRESSION.md): PR #9, merged `9920d58`. CI finding: a P2 rewrite of strings.xml is re-encoded by Apktool, so the rebuilt index is compared semantically (`pipeline.rebuild_equivalent`), not by raw digest.
+- P5 migration benchmark (`fixture-v2/`, `dexora/migrate.py`, `specs/benchmark`, `--benchmark`, docs/P5-MIGRATION.md): PR #10, merged `dfbf57a`. Real-tree results (both repeats identical): fingerprint 7/0/0 correct/wrong/rejected, selector 5/0/2, pinned 2/0/5. Gate: zero wrong resolutions for every strategy and full fingerprint coverage; emulator checks the decoy "BETA: OFF" stays untouched.
+- P6 `dexora` CLI, `pyproject.toml` (no runtime deps), stdio MCP server with no approve tool and root-confined paths (`dexora/mcp.py`, docs/P6-CLI-MCP.md): the PR carrying this handoff.
+- Maven Central HTTP 429 rate limiting failed `dependency-evidence` three times; fixed in `bd5e634` (merged with P2) by caching `~/.m2/repository`, 8 resolver retries at 15 s and a 25-minute timeout. Audit logic and pins unchanged.
+- Exact merge commits and final CI run IDs are recorded on each PR. Re-query GitHub before acting.
