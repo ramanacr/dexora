@@ -194,3 +194,10 @@ Owner gave GO for P1, then "Continue with all phases till its completion" and "k
 - P6 `dexora` CLI, `pyproject.toml` (no runtime deps), stdio MCP server with no approve tool and root-confined paths (`dexora/mcp.py`, docs/P6-CLI-MCP.md): PR #11, merged `e48a8ab` (head `31ef846`; unit run 50034745094 and Android integration run 50034744934 passed).
 - Maven Central HTTP 429 rate limiting failed `dependency-evidence` three times; fixed in `bd5e634` (merged with P2) by caching `~/.m2/repository`, 8 resolver retries at 15 s and a 25-minute timeout. Audit logic and pins unchanged.
 - Exact merge commits and final CI run IDs are recorded on each PR. Re-query GitHub before acting.
+
+## Repository housekeeping — 17 December 2026
+
+- "Automatically delete head branches" is enabled (`delete_branch_on_merge: true`, verified via the repos API). Merged PR branches are deleted by GitHub; do not expect them to persist after merge.
+- All earlier merged branches (`feature/p0-foundation`, `feature/p1-index` … `feature/p6-cli-mcp`, `claude/affectionate-davinci-0sy8oo`) were deleted by the owner after verifying each was contained in `main`; `main` was the only remaining branch.
+- The Claude Code cloud session's GitHub proxy refuses branch deletion and repository-settings writes (HTTP 403); the owner performs those.
+- The owner's local `gh` has two accounts. Settings writes on this repository must run as the owner account `ramanacr` (admin); the other account gets HTTP 404. Before giving the owner a `gh` write command, have them check `gh auth status` and, if needed, run `gh auth switch --hostname github.com --user ramanacr`.
