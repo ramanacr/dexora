@@ -3,36 +3,6 @@
  "scope": "P7 only: open-source apps built from public source in CI for analysis only. No APK, DEX, decoded tree or index of these apps is committed, uploaded or published; only reports are.",
  "apps": [
   {
-   "id": "antennapod",
-   "repo": "https://github.com/AntennaPod/AntennaPod",
-   "licence": "GPL-3.0",
-   "module": "app",
-   "task": ":app:minifyFreeReleaseWithR8",
-   "jdk": "21",
-   "tags": [
-    {
-     "tag": "3.11.0",
-     "sha": "26e5f549c3e0d6ec29a23665f671bccc220d5076",
-     "wrapper_sha256": "d3b261c2820e9e3d8d639ed084900f11f4a86050a8f83342ade7b6bc9b0d2bdd"
-    },
-    {
-     "tag": "3.11.4",
-     "sha": "6c3492af7239b46e8c9933ff04984fcdd07c3a6f",
-     "wrapper_sha256": "d3b261c2820e9e3d8d639ed084900f11f4a86050a8f83342ade7b6bc9b0d2bdd"
-    },
-    {
-     "tag": "3.12.0",
-     "sha": "980b2f32d9ded0bb65ca9e9d84a44790c2d0eab5",
-     "wrapper_sha256": "d3b261c2820e9e3d8d639ed084900f11f4a86050a8f83342ade7b6bc9b0d2bdd"
-    },
-    {
-     "tag": "3.13.0",
-     "sha": "01a0ae43ea8d0e472660d6525df34902820c7520",
-     "wrapper_sha256": "81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f"
-    }
-   ]
-  },
-  {
    "id": "fossify-calendar",
    "repo": "https://github.com/FossifyOrg/Calendar",
    "licence": "GPL-3.0",
