@@ -139,3 +139,15 @@ class MatcherTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FeatureSimsTests(unittest.TestCase):
+    def test_generic_score_is_the_weighted_mean_of_present_sims(self):
+        from dexora import migrate
+        f = lambda strings: {'opcodes': Counter(['const', 'return']), 'ngrams': Counter(), 'strings': set(strings),
+                             'call_context': set(), 'api_callees': frozenset(), 'literals': Counter()}
+        a, b = f(['x']), f(['y'])
+        sims = migrate.feature_sims(a, b)
+        self.assertEqual((sims['strings'], sims['call_context'], sims['api'], sims['literals']), (0.0, None, None, None))
+        self.assertEqual(migrate.generic_score(a, b), migrate.weighted(sims))
+        self.assertEqual(migrate.weighted(sims, {**migrate.GENERIC_WEIGHTS, 'strings': 0}), round(sims['shape'], 4))

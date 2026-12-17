@@ -125,16 +125,30 @@ def _multiset_jaccard(a, b):
     return sum(min(a.get(k, 0), b.get(k, 0)) for k in keys) / sum(max(a.get(k, 0), b.get(k, 0)) for k in keys)
 
 
+_SIMS = (('strings', _jaccard), ('call_context', _jaccard), ('api', _jaccard), ('literals', _multiset_jaccard))
+
+
+def feature_sims(a, b):
+    """Per-feature similarity; None for a feature empty on both sides (absence of evidence, not agreement)."""
+    out = {'shape': 0.5 * _cosine(a['opcodes'], b['opcodes']) + 0.5 * _multiset_jaccard(a['ngrams'], b['ngrams'])}
+    for key, sim in _SIMS:
+        x, y = (a['api_callees'], b['api_callees']) if key == 'api' else (a[key], b[key])
+        out[key] = sim(x, y) if (x or y) else None
+    return out
+
+
+def weighted(sims, weights=None):
+    """Weighted mean over the features present (non-None)."""
+    w = weights or GENERIC_WEIGHTS
+    parts = [(w[k], v) for k, v in sims.items() if v is not None]
+    total = sum(wt for wt, _ in parts)
+    return round(sum(wt * v for wt, v in parts) / total, 4) if total else 0.0
+
+
 def generic_score(a, b):
     """Weighted similarity over the evidence present. A feature empty on both sides (no strings, no call context,
     no API callees, no literals) is absence of evidence, not agreement: it drops out of the weighted average."""
-    w = GENERIC_WEIGHTS
-    parts = [(w['shape'], 0.5 * _cosine(a['opcodes'], b['opcodes']) + 0.5 * _multiset_jaccard(a['ngrams'], b['ngrams']))]
-    for key, sim in (('strings', _jaccard), ('call_context', _jaccard), ('api', _jaccard), ('literals', _multiset_jaccard)):
-        x, y = (a['api_callees'], b['api_callees']) if key == 'api' else (a[key], b[key])
-        if x or y:
-            parts.append((w[key], sim(x, y)))
-    return round(sum(wt * v for wt, v in parts) / sum(wt for wt, _ in parts), 4)
+    return weighted(feature_sims(a, b))
 
 
 _IDENTITY = (('strings', _jaccard), ('call_context', _jaccard), ('literals', _multiset_jaccard))

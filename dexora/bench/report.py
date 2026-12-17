@@ -13,7 +13,9 @@ METRIC_KEYS = ('precision', 'coverage', 'wrong_rate', 'deleted_rejected_rate')
 REPORT_KEYS = ('schema', 'kind', 'pairs', 'aggregate', 'gates', 'verdict', 'timing')
 PAIR_KEYS = ('app', 'v1', 'v2', 'split', 'seed', 'cases', 'counts', 'metrics', 'timing')
 # op: P7-A mutation operator, else null. original: the v1 method's source identity from its mapping, for audit.
-CASE_KEYS = ('member', 'original', 'label', 'expected', 'op', *STRATEGIES)
+# evidence: Dexora's candidate count and per-feature similarities of its best, runner-up and the true candidate
+# (calibration diagnostics; scores and identifiers only).
+CASE_KEYS = ('member', 'original', 'label', 'expected', 'op', 'evidence', *STRATEGIES)
 SCHEMA_KEYS = {'report': REPORT_KEYS, 'pair': PAIR_KEYS, 'case': CASE_KEYS, 'counts': COUNT_KEYS,
                'metrics': METRIC_KEYS}
 # Hard gates (owner decision, 17 December 2026). Never relaxed; a failure is recorded as NO-GO.
@@ -54,13 +56,22 @@ def _member(m):
     return None if m is None else f"{m['class']}->{m['descriptor']}"
 
 
-def answers(old, v2_list, v2_by_member, keep):
+def answers(old, v2_list, v2_by_member, keep, expected=None):
     """The three strategies' answers for one v1 method: Dexora generic matcher, Morphe-style baseline, and
-    `pinned` (the identical obfuscated member, as a hard-coded patch would use)."""
+    `pinned` (the identical obfuscated member, as a hard-coded patch would use); plus Dexora's evidence."""
     mem = _member(old)
-    return {'dexora': _member(migrate.match_method(old, v2_list, keep=keep)[0]),
-            'baseline': _member(baseline.match(old, v2_list, keep=keep)),
-            'pinned': mem if mem in v2_by_member else None}
+    got, ev = migrate.match_method(old, v2_list, keep=keep)
+    top = ev['candidates']
+    side = lambda m: None if m is None else {'member': m, 'sims': _rounded(migrate.feature_sims(old, v2_by_member[m]))}
+    evidence = {'candidates': ev['candidate_count'], 'best': side(top[0]['member'] if top else None),
+                'second': side(top[1]['member'] if len(top) > 1 else None),
+                'truth': side(expected if expected in v2_by_member else None)}
+    return {'dexora': _member(got), 'baseline': _member(baseline.match(old, v2_list, keep=keep)),
+            'pinned': mem if mem in v2_by_member else None}, evidence
+
+
+def _rounded(sims):
+    return {k: None if v is None else round(v, 4) for k, v in sims.items()}
 
 
 def evaluate_pair(app, v1, v2, split, cases, labels, v1_feats, v2_feats, keep=frozenset(), *, seed=None, ops=None,
@@ -71,9 +82,10 @@ def evaluate_pair(app, v1, v2, split, cases, labels, v1_feats, v2_feats, keep=fr
     rows = []
     for mem in cases:
         label = labels[mem]
-        got = answers(v1_feats[mem], v2_list, v2_feats, keep) if label.kind in ('matchable', 'deleted') else \
-            dict.fromkeys(STRATEGIES)
-        row = {'member': mem, 'original': (originals or {}).get(mem), 'label': label.kind, 'expected': label.v2_member, 'op': (ops or {}).get(mem)}
+        got, ev = answers(v1_feats[mem], v2_list, v2_feats, keep, label.v2_member) \
+            if label.kind in ('matchable', 'deleted') else (dict.fromkeys(STRATEGIES), None)
+        row = {'member': mem, 'original': (originals or {}).get(mem), 'label': label.kind, 'expected': label.v2_member,
+               'op': (ops or {}).get(mem), 'evidence': ev}
         for s in STRATEGIES:
             out = outcome(label, got[s])
             tally(c[s], label, out)

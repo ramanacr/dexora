@@ -93,6 +93,13 @@ class EvaluatePairTests(unittest.TestCase):
                                  originals={'La/a;->a(La/b;I)I': 'com.ex.Svc.load(com.ex.Req,int)int'})
         self.assertEqual(q['cases'][0]['original'], 'com.ex.Svc.load(com.ex.Req,int)int')
         self.assertEqual(report.SCHEMA_VERSION, 2)
+        ev = q['cases'][0]['evidence']
+        self.assertEqual(ev['candidates'], 1)
+        self.assertEqual(ev['best']['member'], 'Lc/d;->q(Lc/e;I)I')
+        self.assertEqual(ev['truth']['sims'], ev['best']['sims'])
+        self.assertEqual(set(ev['truth']['sims']), {'shape', 'strings', 'call_context', 'api', 'literals'})
+        self.assertIsNone(ev['second'])
+        self.assertIsNone(q['cases'][1]['evidence']['truth'])  # deleted: no truth candidate
 
 
 class GateTests(unittest.TestCase):
