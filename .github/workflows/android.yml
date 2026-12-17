@@ -102,6 +102,8 @@ jobs:
           path: |
             evidence/
             out-ci/report.json
+            out-ci/index-*.db
+            out-ci/decoded-original/
           if-no-files-found: warn
           retention-days: 14
   compare-static:

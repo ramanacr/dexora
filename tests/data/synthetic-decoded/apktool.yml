@@ -1,0 +1,10 @@
+!!brut.androlib.meta.MetaInfo
+apkFileName: original.apk
+compressionType: false
+sdkInfo:
+  minSdkVersion: 23
+  targetSdkVersion: 35
+version: 2.12.1
+versionInfo:
+  versionCode: 1
+  versionName: '1.0'
