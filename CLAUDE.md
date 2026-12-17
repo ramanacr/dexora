@@ -124,7 +124,7 @@ First verify the revised CI gate on the workflow-change commits and the followin
 - Repository: https://github.com/ramanacr/dexora
 - Active working branch: `feature/p0-foundation` (all P0 changes belong here; do not commit to `main`).
 - PR #1: https://github.com/ramanacr/dexora/pull/1 — open, draft, base `main`.
-- Branch HEAD immediately before this final handoff pointer update: `29d6af2168b43aa101be8ce6af25219d2a80ae0b`. This handoff refresh was committed as `29d6af2168b43aa101be8ce6af25219d2a80ae0b`. Final branch HEAD, including the pointer-only follow-up: `b48c9f665a18ad2d831c43859bed4518fcffb03b`.
+- Branch HEAD immediately before this final handoff pointer update: `29d6af2168b43aa101be8ce6af25219d2a80ae0b`. This handoff refresh was committed as `29d6af2168b43aa101be8ce6af25219d2a80ae0b`. The final handoff pointer update is a subsequent documentation-only commit. Re-query GitHub for the exact current branch HEAD before making any changes; never rely on a SHA copied from an earlier session.
 - That HEAD commit changes only this handoff file. The workflow definitions and P0 audit work are already committed on this branch.
 - PR is reported mergeable, but it is not merged. No reviews or inline review threads are recorded.
 - Issue #4 remains open: https://github.com/ramanacr/dexora/issues/4.
