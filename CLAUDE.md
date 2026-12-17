@@ -105,7 +105,7 @@ Commit cadence:
 
 ## Current next action
 
-Per-binary native audit and Expat disposition are done (see "Native audit checkpoint — 17 December 2026" below and `docs/P0-INTEGRATION.md`). Verify full CI on the audit commit and inspect `native-fingerprints.json` in the dependency-evidence artifact. Then the only remaining P0-D step is the owner's GO/NO-GO on issue #4 for the proposed disposition. Do not merge before that GO is recorded; do not start P1 without a separate GO.
+Owner gave **GO for P0-D, gates binding** on 17 December 2026 (recorded in `docs/P0-INTEGRATION.md`). Remaining before merge: push the audit commits (this session's GitHub identity got 403 push_denied), confirm full CI (unit 4/4, Android 7/7) on the pushed head, inspect `native-fingerprints.json` (status MATCH) in the dependency-evidence artifact, post the GO and evidence on issue #4 and close it, recheck PR #1 head/checks, mark ready and merge. P1 requires a separate owner GO.
 
 ## CI trigger efficiency
 
@@ -169,4 +169,5 @@ When complete, update `docs/P0-INTEGRATION.md`, issue #4 and this handoff; run f
 - Expat: AOSP "special licensing" flag is due to GFDL documentation (`doc/xmlwf.xml`); compiled sources are MIT. Resolved for P0 (no redistribution).
 - Unknown/bounded: exact fork commit for the Jul 2025 AAPT2 binaries (no matching public branch in iBotPeaches/platform_frameworks_base; versions also differ from android-16.0.0_r3). Full static-link closure not publicly obtainable.
 - Deferred gates (before redistribution/production/untrusted input): static glibc LGPL relinking, full NOTICE bundle, legal review, native advisories (OSV: Expat 2.6.4 → 40, libpng 1.6.44 → 13 records).
-- Recommendation recorded: GO for P0 closure with those gates binding. Needs owner GO/NO-GO on issue #4 (risk acceptance is the owner's decision). PR #1 remains draft.
+- Recommendation: GO for P0 closure with those gates binding. **Owner GO received 17 Dec 2026 ("GO for P0-D, gates binding").**
+- Blocker: push from this session refused (403, push_denied for the session's GitHub identity). Local commits on `feature/p0-foundation` ahead of origin `b8b1339`: `666d115` (audit) plus the GO-record commit. Merge only after push + green full CI.
