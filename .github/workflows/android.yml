@@ -43,7 +43,7 @@ jobs:
             exit 0
           fi
           changed="$(git diff --name-only "$base" "$HEAD_SHA")"
-          if printf '%s\n' "$changed" | grep -Eq '^(dexora/|fixture/|tests/|scripts/|\.github/workflows/android\.yml$)'; then
+          if printf '%s\n' "$changed" | grep -Eq '^(dexora/|fixture/|fixture-v2/|specs/|tests/|scripts/|\.github/workflows/android\.yml$)'; then
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
             echo "code=false" >> "$GITHUB_OUTPUT"
@@ -93,7 +93,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python3 -m dexora.pipeline --sdk "$ANDROID_HOME" --apktool-jar "$RUNNER_TEMP/dexora-tools/apktool.jar" --matrix specs/regression --output out-ci 2>&1 | tee evidence/pipeline.log
+          python3 -m dexora.pipeline --sdk "$ANDROID_HOME" --apktool-jar "$RUNNER_TEMP/dexora-tools/apktool.jar" --matrix specs/regression --benchmark specs/benchmark --output out-ci 2>&1 | tee evidence/pipeline.log
       - name: Upload static evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -104,6 +104,7 @@ jobs:
             out-ci/report.json
             out-ci/index-*.db
             out-ci/decoded-original/
+            out-ci/decoded-v2/
           if-no-files-found: warn
           retention-days: 14
   compare-static:

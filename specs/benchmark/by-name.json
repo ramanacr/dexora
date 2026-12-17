@@ -1,0 +1,8 @@
+{
+  "spec_version": 1,
+  "package": "com.dexora.fixture",
+  "description": "Benchmark: large text via the v1 method name; the method is renamed on v2.",
+  "operations": [
+    {"op": "set_boolean_return", "target": {"name": "useLargeText"}, "expect": false, "value": true}
+  ]
+}
