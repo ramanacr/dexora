@@ -51,6 +51,22 @@ def compare(root, runtime=True):
             if json.dumps(a.get(k),sort_keys=True)!=json.dumps(b.get(k),sort_keys=True):
                 raise SystemExit(f'Non-reproducible regression result: {name} {k}')
         print('matrix', name, a['semantic_sha256'])
+    benches=[r.get('benchmark') for r in reports]
+    if not all(benches):
+        raise SystemExit('Migration benchmark missing')
+    for b in benches:
+        v2=b.get('v2_patched') or {}
+        if v2.get('decoded_postconditions')!='PASS' or (runtime and v2.get('ui_smoke')!='PASS'):
+            raise SystemExit('Missing v2 migration evidence')
+        if any(v['wrong'] for v in b['summary'].values()) or b['summary']['fingerprint']['coverage']!=1.0:
+            raise SystemExit('Benchmark gate failed')
+    for k in ('summary','cases','migrated_specs'):
+        if json.dumps(benches[0][k],sort_keys=True)!=json.dumps(benches[1][k],sort_keys=True):
+            raise SystemExit(f'Non-reproducible benchmark: {k}')
+    for k in ('semantic_sha256','index_digest','resolved','migration'):
+        if json.dumps(benches[0]['v2_patched'][k],sort_keys=True)!=json.dumps(benches[1]['v2_patched'][k],sort_keys=True):
+            raise SystemExit(f'Non-reproducible v2 migration: {k}')
+    print('benchmark', json.dumps(benches[0]['summary'],sort_keys=True))
     if reports[0]['tools']!=reports[1]['tools']:
         raise SystemExit('Tool provenance differs between repeats')
     print('PASS: two clean fixture integrations; matching decoded semantic fingerprints')

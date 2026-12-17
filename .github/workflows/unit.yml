@@ -40,7 +40,7 @@ jobs:
             exit 0
           fi
           changed="$(git diff --name-only "$base" "$HEAD_SHA")"
-          if printf '%s\n' "$changed" | grep -Eq '^(dexora/|fixture/|tests/|scripts/|\.github/workflows/unit\.yml$)'; then
+          if printf '%s\n' "$changed" | grep -Eq '^(dexora/|fixture/|fixture-v2/|specs/|tests/|scripts/|\.github/workflows/unit\.yml$)'; then
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
             echo "code=false" >> "$GITHUB_OUTPUT"

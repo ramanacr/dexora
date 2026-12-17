@@ -4,7 +4,7 @@ No third-party APK input is accepted. Use a dedicated emulator, never a personal
 import argparse, hashlib, json, os, re, shutil, subprocess, tempfile, time, zipfile
 from pathlib import Path
 import xml.etree.ElementTree as ET
-from . import core, index, transform
+from . import core, index, migrate, transform
 
 ROOT=Path(__file__).resolve().parents[1]
 PASSWORD='dexora-fixture-only'
@@ -38,7 +38,7 @@ def verify_ui(xml, expect, density, font_scale):
     if isinstance(expect,bool): expect=ui_expect(transform.load(SPEC) if expect else None)  # P0 contract
     patched=expect['large']
     expected_mode='MODE: LARGE' if patched else 'MODE: DEFAULT'
-    expected={expect['label'],expected_mode,expect['marker']}
+    expected={expect['label'],expected_mode,expect['marker'],*expect.get('extra',())}
     nodes=list(ET.fromstring(xml).iter('node'))
     core.require(expected <= {n.get('text') for n in nodes},'UI labels differ')
     modes=[n for n in nodes if n.get('text')==expected_mode and n.get('package')==core.PACKAGE]
@@ -75,6 +75,16 @@ def runtime(adb, serial, apk, expect):
     raise RuntimeError('UI assertions failed: '+str(last))
 
 
+def build_fixture(src, aapt, android, d8, w):
+    """Compile a project-owned fixture source tree into an unsigned APK."""
+    w.mkdir(); classes=w/'classes'; classes.mkdir(); dex=w/'dex'; dex.mkdir()
+    run([aapt,'compile','--dir',src/'res','-o',w/'resources.zip'])
+    run([aapt,'link','-I',android,'--manifest',src/'AndroidManifest.xml','-o',w/'unsigned.apk',w/'resources.zip'])
+    run(['javac','--release','8','-classpath',android,'-d',classes,*sorted((src/'src').rglob('*.java'))])
+    run(['java','-cp',d8,'com.android.tools.r8.D8','--debug','--lib',android,'--min-api','23','--output',dex,*sorted(classes.rglob('*.class'))])
+    with zipfile.ZipFile(w/'unsigned.apk','a',compression=zipfile.ZIP_DEFLATED) as z: z.write(dex/'classes.dex','classes.dex')
+    return w/'unsigned.apk'
+
 def rebuild_equivalent(spec, resolved, applied_db, post_db):
     """After rebuild+re-decode, the index must equal the applied tree's index, except raw-byte hashes of
     XML resource files the spec rewrote (Apktool re-encodes them; canonical content is checked separately)."""
@@ -101,6 +111,7 @@ def main(argv=None):
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--emulator',help='Explicit emulator serial, e.g. emulator-5554')
     parser.add_argument('--matrix',type=Path,help='Directory of regression specs (P4), each built, signed and verified')
+    parser.add_argument('--benchmark',type=Path,help='Directory of extra benchmark specs (P5); builds fixture-v2 and migrates')
     a=parser.parse_args(argv)
     out=a.output.resolve(); out.mkdir(parents=True,exist_ok=False)
     report={'status':'FAILED_OR_INCOMPLETE','stages':{},'tools':{'build_tools':a.build_tools,'platform':a.platform},'runtime':'NOT_RUN','phase':'preflight'}
@@ -123,19 +134,15 @@ def main(argv=None):
         report['tools'].update(apktool_sha256=core.sha256(apktool),apktool_version=run(java_jar(apktool)+['--version'],capture=True).strip())
         report['tools'].update(android_jar_sha256=core.sha256(android),d8_sha256=core.sha256(d8),apksigner_sha256=core.sha256(signer),aapt2_sha256=core.sha256(aapt),zipalign_sha256=core.sha256(align),java_version=subprocess.run(['java','-version'],check=True,capture_output=True,text=True,timeout=30).stderr.strip()); report['phase']='build'; record()
         with tempfile.TemporaryDirectory(prefix='dexora-') as temp:
-            w=Path(temp); classes=w/'classes'; classes.mkdir(); dex=w/'dex'; dex.mkdir(); key=w/'fixture.p12'
+            w=Path(temp); key=w/'fixture.p12'
             run(['keytool','-genkeypair','-keystore',key,'-storetype','PKCS12','-storepass',PASSWORD,'-keypass',PASSWORD,'-alias','fixture','-keyalg','RSA','-keysize','2048','-validity','365','-dname','CN=Dexora Fixture Only'])
             def sign(unsigned,dest):
                 aligned=w/(dest.stem+'-aligned.apk'); run([align,'-f','4',unsigned,aligned])
                 run(java_jar(signer)+['sign','--ks',key,'--ks-key-alias','fixture','--ks-pass','pass:'+PASSWORD,'--key-pass','pass:'+PASSWORD,'--out',dest,aligned])
                 run(java_jar(signer)+['verify','--verbose',dest]); run([align,'-c','4',dest])
                 return core.inventory(dest)
-            run([aapt,'compile','--dir',ROOT/'fixture/res','-o',w/'resources.zip'])
-            run([aapt,'link','-I',android,'--manifest',ROOT/'fixture/AndroidManifest.xml','-o',w/'unsigned.apk',w/'resources.zip'])
-            run(['javac','--release','8','-classpath',android,'-d',classes,*sorted((ROOT/'fixture/src').rglob('*.java'))])
-            run(['java','-cp',d8,'com.android.tools.r8.D8','--debug','--lib',android,'--min-api','23','--output',dex,*sorted(classes.rglob('*.class'))])
-            with zipfile.ZipFile(w/'unsigned.apk','a',compression=zipfile.ZIP_DEFLATED) as z: z.write(dex/'classes.dex','classes.dex')
-            original=out/'original.apk'; report['stages']['original']=sign(w/'unsigned.apk',original); record()
+            unsigned_v1=build_fixture(ROOT/'fixture',aapt,android,d8,w/'build-v1')
+            original=out/'original.apk'; report['stages']['original']=sign(unsigned_v1,original); record()
             def decode(apk,directory): run(java_jar(apktool)+['d','-f','-o',directory,apk])
             for name,patched in [('roundtrip',False),('patched',True)]:
                 decoded=w/name; decode(original,decoded)
@@ -178,6 +185,32 @@ def main(argv=None):
                              index_digest=post_digest,ui_expect=expect,decoded_postconditions='PASS',
                              semantic_sha256=hashlib.sha256(json.dumps({'manifest':m,'content':expected_snapshot},sort_keys=True).encode()).hexdigest())
                 report['matrix'][name]=entry; record()
+            if a.benchmark:
+                report['phase']='benchmark'; record()
+                v2=out/'v2-original.apk'; bench={'v2_original':sign(build_fixture(ROOT/'fixture-v2',aapt,android,d8,w/'build-v2'),v2)}
+                v1dec=w/'bench-v1'; decode(original,v1dec); v2dec=w/'bench-v2'; decode(v2,v2dec)
+                index.copy_text_tree(v2dec,out/'decoded-v2')
+                truth=json.loads((ROOT/'fixture-v2'/'MIGRATION-TRUTH.json').read_text(encoding='utf-8'))['methods']
+                specs=migrate.load_specs([SPEC,*matrix_specs,*sorted(a.benchmark.resolve().glob('*.json'))])
+                result=migrate.benchmark(specs,v1dec,v2dec,truth); bench.update(result)
+                core.require(all(v['wrong']==0 for v in result['summary'].values()),'Benchmark: a strategy resolved a wrong method')
+                core.require(result['summary']['fingerprint']['coverage']==1.0,'Benchmark: fingerprint migration incomplete')
+                core.require(all(v['status']=='APPLIED' for v in result['migrated_specs'].values()),'Benchmark: a migrated spec failed to apply')
+                report['benchmark']=bench; record()
+                v1db=w/'bench-v1.db'; index.build(v1dec,v1db); pre=w/'bench-v2-pre.db'; index.build(v2dec,pre)
+                p0=transform.load(SPEC); migrated,notes=migrate.migrate_spec(p0,v1db,pre)
+                applied=transform.apply(migrated,v2dec,pre); m=applied['manifest']
+                v2_applied=w/'bench-v2-applied.db'; index.build(v2dec,v2_applied); expected_snapshot=core.content_snapshot(v2dec)
+                unsigned=w/'v2-patched-unsigned.apk'; run(java_jar(apktool)+['b',v2dec,'-o',unsigned])
+                dest=out/'v2-patched.apk'; entry=sign(unsigned,dest); check=w/'v2-patched-check'; decode(dest,check)
+                core.require(core.content_snapshot(check)==expected_snapshot,'v2-patched: unexpected decoded difference after rebuild')
+                post=w/'bench-v2-post.db'; post_digest=index.build(check,post)
+                reencoded=rebuild_equivalent(migrated,applied['resolved'],v2_applied,post)
+                transform.verify(migrated,check,post,m); changed=sorted(transform.check_diff(migrated,applied['resolved'],pre,post))
+                entry.update(migration=notes,resolved=applied['resolved'],changed_tables=changed,index_digest=post_digest,reencoded_xml=reencoded,
+                             ui_expect=dict(ui_expect(p0),extra=['BETA: OFF']),decoded_postconditions='PASS',
+                             semantic_sha256=hashlib.sha256(json.dumps({'manifest':m,'content':expected_snapshot},sort_keys=True).encode()).hexdigest())
+                bench['v2_patched']=entry; record()
             if a.emulator:
                 report['phase']='runtime'; record()
                 p0=transform.load(SPEC)
@@ -186,6 +219,10 @@ def main(argv=None):
                     report['stages'][name]['ui_smoke']='PASS'; record()
                 for name,entry in report['matrix'].items():
                     entry['font_readback']=runtime(adb,a.emulator,out/(name+'.apk'),entry['ui_expect'])
+                    entry['ui_smoke']='PASS'; record()
+                if a.benchmark:  # v2 has a higher versionCode, so it is installed last
+                    entry=report['benchmark']['v2_patched']
+                    entry['font_readback']=runtime(adb,a.emulator,out/'v2-patched.apk',entry['ui_expect'])
                     entry['ui_smoke']='PASS'; record()
                 report['runtime']='PASS'
             report['status']='PASS' if report['runtime']=='PASS' else 'STATIC_PASS_RUNTIME_NOT_RUN'

@@ -1,0 +1,7 @@
+{
+  "description": "Ground truth for the P5 benchmark: v1 method -> v2 method with the same behavior.",
+  "methods": {
+    "Lcom/dexora/fixture/MainActivity;->useLargeText()Z": "Lcom/dexora/fixture/MainActivity;->largeModeEnabled()Z",
+    "Lcom/dexora/fixture/MainActivity;->onCreate(Landroid/os/Bundle;)V": "Lcom/dexora/fixture/MainActivity;->onCreate(Landroid/os/Bundle;)V"
+  }
+}

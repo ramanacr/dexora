@@ -43,4 +43,4 @@ adb -s emulator-5554 shell settings put system font_scale 1.0
 adb -s emulator-5554 shell settings put global window_animation_scale 0
 adb -s emulator-5554 shell settings put global transition_animation_scale 0
 adb -s emulator-5554 shell settings put global animator_duration_scale 0
-python3 -m dexora.pipeline --sdk "$ANDROID_HOME" --apktool-jar "$RUNNER_TEMP/dexora-tools/apktool.jar" --matrix specs/regression --output out-ci --emulator emulator-5554 2>&1 | tee evidence/pipeline.log
+python3 -m dexora.pipeline --sdk "$ANDROID_HOME" --apktool-jar "$RUNNER_TEMP/dexora-tools/apktool.jar" --matrix specs/regression --benchmark specs/benchmark --output out-ci --emulator emulator-5554 2>&1 | tee evidence/pipeline.log

@@ -1,0 +1,8 @@
+{
+  "spec_version": 1,
+  "package": "com.dexora.fixture",
+  "description": "Benchmark: large text via a shape-only selector; unique on v1, ambiguous on v2 (decoy).",
+  "operations": [
+    {"op": "set_boolean_return", "target": {"returns": "Z", "shape": "const/4 0x0|return"}, "expect": false, "value": true}
+  ]
+}
