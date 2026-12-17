@@ -7,7 +7,7 @@ from pathlib import Path
 import argparse, hashlib, json, os, re, sqlite3, sys, tempfile
 import xml.etree.ElementTree as ET
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 MAX_FILES = 20000
 MAX_FILE_BYTES = 8 * 1024 * 1024
 ANDROID = '{http://schemas.android.com/apk/res/android}'
@@ -35,6 +35,7 @@ CREATE TABLE instructions(method_id INTEGER NOT NULL, idx INTEGER NOT NULL, opco
   PRIMARY KEY(method_id, idx));
 CREATE TABLE refs(method_id INTEGER NOT NULL, idx INTEGER NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL);
 CREATE INDEX refs_target ON refs(kind, target);
+CREATE INDEX refs_method ON refs(method_id, idx);
 CREATE INDEX resources_id ON resources(id);
 """
 
@@ -48,7 +49,7 @@ def _require(cond, msg):
         raise IndexError_(msg)
 
 
-def _files(root):
+def _files(root, max_files=MAX_FILES, max_file_bytes=MAX_FILE_BYTES):
     out = []
     for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
         dirnames.sort()
@@ -61,9 +62,9 @@ def _files(root):
             _require(not p.is_symlink(), f'Symlinked file: {rel}')
             if rel.startswith(('original/', 'build/', 'dist/')):
                 continue
-            _require(p.stat().st_size <= MAX_FILE_BYTES, f'Oversized file: {rel}')
+            _require(p.stat().st_size <= max_file_bytes, f'Oversized file: {rel}')
             out.append((rel, p))
-            _require(len(out) <= MAX_FILES, 'Too many files')
+            _require(len(out) <= max_files, 'Too many files')
     return out
 
 
@@ -237,13 +238,13 @@ def _manifest(root_el):
 
 
 # ---------------------------------------------------------------- build
-def build(decoded, db_path):
+def build(decoded, db_path, *, max_files=MAX_FILES, max_file_bytes=MAX_FILE_BYTES):
     """Build the index atomically. Returns the canonical digest."""
     root = Path(decoded).resolve()
     _require((root / 'AndroidManifest.xml').is_file(), 'Not an Apktool-decoded tree: AndroidManifest.xml missing')
     db_path = Path(db_path)
     _require(not db_path.exists(), f'Refusing to overwrite {db_path}')
-    files = _files(root)
+    files = _files(root, max_files, max_file_bytes)
     rows = {k: [] for k in ('files', 'components', 'intent_filters', 'permissions', 'resources', 'xml_refs',
                             'classes', 'interfaces', 'fields')}
     methods_all = []
@@ -331,19 +332,66 @@ def build(decoded, db_path):
         for r in rows['resources']:
             if r[3] is not None:
                 id_by_res.setdefault('0x%08x' % r[3], f'@{r[0]}/{r[1]}')
-        mid = 0
-        for cls, m in sorted(methods_all, key=lambda x: (x[0], x[1]['name'], x[1]['descriptor'])):
-            mid += 1
-            body = m['body']
-            body_hash = hashlib.sha256('\n'.join(f'{o} {a}' for o, a in body).encode()).hexdigest()
-            con.execute('INSERT INTO methods VALUES (?,?,?,?,?,?,?,?,?,?)', (mid, cls, m['name'], m['descriptor'], m['access'],
-                                                                             m['returns'], m['registers'], len(body), shape(body), body_hash))
-            con.executemany('INSERT INTO instructions VALUES (?,?,?,?)', [(mid, i, o, a) for i, (o, a) in enumerate(body)])
-            for i, (o, a) in enumerate(body):
-                for kind, target in _refs(o, a):
-                    con.execute('INSERT INTO refs VALUES (?,?,?,?)', (mid, i, kind, target))
-                    if kind == 'resource_id' and target in id_by_res:
-                        con.execute('INSERT INTO refs VALUES (?,?,?,?)', (mid, i, 'resource', id_by_res[target]))
+        _insert_code(con, methods_all, id_by_res)
+        con.commit()
+    finally:
+        con.close()
+    os.replace(tmp, db_path)
+    os.rmdir(tmp_dir)
+    return digest(db_path)
+
+
+def _insert_code(con, methods_all, id_by_res):
+    mid = 0
+    for cls, m in sorted(methods_all, key=lambda x: (x[0], x[1]['name'], x[1]['descriptor'])):
+        mid += 1
+        body = m['body']
+        body_hash = hashlib.sha256('\n'.join(f'{o} {a}' for o, a in body).encode()).hexdigest()
+        con.execute('INSERT INTO methods VALUES (?,?,?,?,?,?,?,?,?,?)', (mid, cls, m['name'], m['descriptor'], m['access'],
+                                                                         m['returns'], m['registers'], len(body), shape(body), body_hash))
+        con.executemany('INSERT INTO instructions VALUES (?,?,?,?)', [(mid, i, o, a) for i, (o, a) in enumerate(body)])
+        for i, (o, a) in enumerate(body):
+            for kind, target in _refs(o, a):
+                con.execute('INSERT INTO refs VALUES (?,?,?,?)', (mid, i, kind, target))
+                if kind == 'resource_id' and target in id_by_res:
+                    con.execute('INSERT INTO refs VALUES (?,?,?,?)', (mid, i, 'resource', id_by_res[target]))
+
+
+def build_dex(smali_root, db_path, *, max_files=MAX_FILES, max_file_bytes=MAX_FILE_BYTES):
+    """Index baksmali output only (one directory per DEX, e.g. classes/, classes2/). No manifest, resources or
+    Apktool: used for third-party code built from source (P7). Returns the canonical digest."""
+    root = Path(smali_root).resolve()
+    _require(root.is_dir(), f'Not a directory: {root}')
+    db_path = Path(db_path)
+    _require(not db_path.exists(), f'Refusing to overwrite {db_path}')
+    files, classes, interfaces, fields, methods_all, seen = [], [], [], [], [], set()
+    for rel, p in _files(root, max_files, max_file_bytes):
+        if not rel.endswith('.smali'):
+            continue
+        data = p.read_bytes()
+        files.append((rel, 'smali', hashlib.sha256(data).hexdigest(), len(data)))
+        cls, fs, ms = parse_smali(data.decode('utf-8'))
+        _require(cls['descriptor'] not in seen, f"Class defined more than once: {cls['descriptor']}")
+        seen.add(cls['descriptor'])
+        classes.append((cls['descriptor'], cls['access'], cls['super'], cls['source'], rel))
+        interfaces += [(cls['descriptor'], i) for i in cls['interfaces']]
+        fields += [(cls['descriptor'], f['name'], f['type'], f['access'], f['initial']) for f in fs]
+        methods_all += [(cls['descriptor'], m) for m in ms]
+    _require(files, 'No smali files found')
+    tmp_dir = tempfile.mkdtemp(prefix='dexora-index-', dir=db_path.parent if db_path.parent.exists() else None)
+    tmp = Path(tmp_dir) / 'index.db'
+    con = sqlite3.connect(tmp)
+    try:
+        con.executescript(SCHEMA)
+        meta = {'schema_version': str(SCHEMA_VERSION), 'tool': 'dexora.index', 'kind': 'dex',
+                'source_digest': hashlib.sha256(json.dumps(sorted((r[0], r[2]) for r in files)).encode()).hexdigest()}
+        con.executemany('INSERT INTO meta VALUES (?,?)', sorted(meta.items()))
+        con.executemany('INSERT INTO files VALUES (?,?,?,?)', sorted(files))
+        con.execute('INSERT INTO app VALUES (?,?,?,?,?,?)', ('<dex>', None, None, None, None, None))
+        con.executemany('INSERT INTO classes VALUES (?,?,?,?,?)', sorted(classes))
+        con.executemany('INSERT INTO interfaces VALUES (?,?)', sorted(interfaces))
+        con.executemany('INSERT INTO fields VALUES (?,?,?,?,?)', sorted(fields))
+        _insert_code(con, methods_all, {})
         con.commit()
     finally:
         con.close()
