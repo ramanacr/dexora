@@ -1,6 +1,6 @@
 # P7 — Real-world matcher benchmark: design
 
-Status: draft for owner approval; builder check done, answers folded in. Date: 17 December 2026.
+Status: **approved by the owner, 17 December 2026** ("build all of P7 with hard gates"). Builder-check answers folded in. The go/no-go thresholds below are hard gates. The owner agreed that the P0-D gates do not block P7-B, because Apktool/AAPT never process third-party code. Date: 17 December 2026.
 
 ## Intent
 

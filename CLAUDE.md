@@ -105,7 +105,7 @@ Commit cadence:
 
 ## Current next action
 
-**P0–P6 are implemented and merged (owner GO for P1 and "continue with all phases", 17 Dec 2026).** No further phase is defined. Do not start new scope (e.g. the .NET 10 product, third-party APKs, redistribution) without a separate owner decision. The P0-D gates below remain binding before any redistribution, production use or untrusted input.
+**P0–P6 are implemented and merged. P7 (real-world matcher benchmark) is approved and in progress** — see the P7 section at the end and `docs/superpowers/plans/2026-12-17-p7-benchmark.md`. Do not start new scope (e.g. the .NET 10 product, third-party APKs, redistribution) without a separate owner decision. The P0-D gates below remain binding before any redistribution, production use or untrusted input.
 
 ## CI trigger efficiency
 
@@ -201,3 +201,13 @@ Owner gave GO for P1, then "Continue with all phases till its completion" and "k
 - All earlier merged branches (`feature/p0-foundation`, `feature/p1-index` … `feature/p6-cli-mcp`, `claude/affectionate-davinci-0sy8oo`) were deleted by the owner after verifying each was contained in `main`; `main` was the only remaining branch.
 - The Claude Code cloud session's GitHub proxy refuses branch deletion and repository-settings writes (HTTP 403); the owner performs those.
 - The owner's local `gh` has two accounts. Settings writes on this repository must run as the owner account `ramanacr` (admin); the other account gets HTTP 404. Before giving the owner a `gh` write command, have them check `gh auth status` and, if needed, run `gh auth switch --hostname github.com --user ramanacr`.
+
+## P7 — owner decisions, 17 December 2026
+
+- Origin: ChatGPT's point 9 (an AI-assisted successor to Morphe that discovers, creates, validates and maintains patches). P0–P6 proved the pipeline on one fixture; P7 measures the core claim (finding the same method in a re-obfuscated release) on real code.
+- Owner accepted option 1 (open-source apps built from source with R8, ground truth from `mapping.txt`) with option 3 (synthetic mutation suite) first, then: "build all of P7 with hard gates"; execution: native (inline) per the plan.
+- Scope widening, P7 only (verbatim from the design): "Open-source apps whose licence permits it, built by Dexora from their public source in CI, for analysis only. No APKs, DEX, decoded trees or index databases of those apps are committed, uploaded as artifacts, or published. Only reports are published: aggregate metrics, plus per-case method identifiers and match outcomes." All other hard boundaries above still apply.
+- P0-D gates: owner agreed they do not block P7-B, because third-party code is indexed DEX-only via baksmali and Apktool/AAPT never process it.
+- Hard gates (evaluation pairs only): ≥5 apps × ≥3 tags; Dexora wrong-rate ≤0.5% and 0 on deleted cases; coverage ≥80%; beats the Morphe-style baseline on coverage at equal or lower wrong-rate; identical reports across two evaluation repeats. Synthetic gate: 0 wrong. A failed gate is recorded as NO-GO; thresholds are never relaxed and weights are tuned on calibration pairs only.
+- P7-C (live Claude planner cost) runs only after the owner adds an `ANTHROPIC_API_KEY` repository secret and sets a spend cap.
+- Design: `docs/superpowers/specs/2026-12-17-p7-benchmark-design.md`. Plan: `docs/superpowers/plans/2026-12-17-p7-benchmark.md`. Design PR: #15.
