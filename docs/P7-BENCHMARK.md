@@ -85,3 +85,110 @@ to stay the same. The real corpus, with months of changes between tags, is where
    are unchanged, and the P5 benchmark is unchanged (fingerprint 7/0/0, selector 5/0/2, pinned 2/0/5).
 
 These are fixes to the matcher's rules, not to thresholds; the evaluation pairs of P7-B have not been seen.
+
+## P7-B — real corpus builds
+
+- Corpus: `bench/corpus.json`, 6 apps × 4 tags: Fossify Calendar, Fossify File Manager, Fossify Gallery, Tusky,
+  MaterialFiles (GPL-3.0) and Markor (Apache-2.0). Each tag is pinned by full commit SHA and the SHA-256 of that
+  tag's `gradle-wrapper.jar`. Three of the six share Fossify's code base; that is a known limit on diversity.
+- Excluded after survey: Etar (release build does not minify); Catima, NewPipe and Aegis (their R8 rules say
+  `-dontobfuscate`, so releases keep original names and a tag pair would not test re-obfuscation; found when the
+  first trial build produced no `mapping.txt`); AntennaPod (3.11.0–3.12.0 have `-dontobfuscate` in
+  `app/proguard.cfg`, caught by the CI check on the full tree); Trail Sense (all four builds produced no `mapping.txt`: renaming is
+  switched off outside its own rules files). Patching their rules was rejected: the corpus measures releases as
+  upstream builds them.
+- Pairs: consecutive tags per app. The first pair of each app is calibration (weights may be tuned there); the
+  rest are evaluation pairs, the only ones the gates read.
+- Selection rules, checked in CI before any build (`python -m dexora.bench.corpus check`): an allowed licence,
+  release minification on, no `-dontobfuscate` in any rules file of the source tree, JVM-only sources, a
+  committed Gradle wrapper. Rules inside dependencies cannot be checked statically; a build without a
+  `mapping.txt` fails its cell.
+- Builds: `.github/workflows/bench.yml` jobs `corpus-plan` and `build-corpus`, manual dispatch only.
+  - Each cell fetches the app at its pinned commit with plain `git fetch` and no credentials, checks the wrapper
+    jar hash, and runs only the R8 task (`:app:minify<Variant>WithR8`). No APK is packaged or signed.
+  - `build-corpus` has `permissions: {}` and no secrets. The app's Gradle build is untrusted code on a shared
+    runner: Dexora's own code is downloaded again after the build for collection, and collection refuses symlinks.
+    This limits accidents; it is not a security boundary. The build runs with the runner's passwordless sudo
+    in the job that later saves the cache, so a hostile build could alter its own collected files before they
+    are hashed, and could write other cache keys in the dispatching ref's scope (other apps' corpus entries, and
+    other workflows' caches such as the Maven cache). `corpus-plan` therefore refuses to run on `main`, whose
+    caches every branch reads; dispatch the benchmark only on a feature branch.
+  - Only `dex/classes*.dex`, `mapping.txt` and `source-methods.json` (declared methods, over-approximated from the
+    Java/Kotlin sources) are kept, each SHA-256 recorded in `manifest.json`. They go to the Actions cache under
+    `bench-corpus-<app>-<sha>-jdk<jdk>-<collector>-v1`, never to an artifact, and are re-verified on restore.
+- Third-party code is indexed DEX-only via baksmali. Apktool and AAPT never process it.
+
+### Calibration (first pair of each app only)
+
+The matcher was changed only from what calibration pairs showed; no evaluation pair was run or read before
+the matcher was frozen at the commit that records this section. Thresholds (`MIN_SCORE` 0.5, `MIN_MARGIN` 0.25)
+and the hard gates are unchanged; `GENERIC_WEIGHTS` were not tuned.
+
+| run | change | Dexora correct/wrong/rejected | coverage | wrong-rate | deleted rejected |
+|---|---|---|---|---|---|
+| 50083100264 | first real run | 1790/122/1133 | 61.11% | 3.66% | — |
+| 50084188759 | surrogate fix, baksmali cached once; first truth rules | — | 63.66% | 2.45% | — |
+| 50085282280 | truth: renumbered lambdas/anonymous classes, `$` names and library methods are `no_truth`; `deleted` needs the method in v1 source | 1826/6/1111 | 62.13% | 0.20% | 10/14 |
+| 50093116137 | repeat of the previous run, per-feature evidence added | 1826/6/1111 (identical) | 62.13% | 0.20% | 10/14 |
+| 50094591840 | anchor propagation: a tie is decided by the v2 class its v1 siblings confidently went to | 2120/8/817 | 72.13% | 0.27% | 8/14 |
+| 50100743500 | truth: a vanished method whose class gained a same-descriptor newcomer is `no_truth`; Dexora drops an answer that matches back to a different v1 method (mutual best) | 2119/3/818 | 72.10% | 0.10% | 6/7 |
+| 50102324162 | inside the anchored class, a unique compatible method with the same kept name (≥4 characters, or a constructor) decides | 2368/3/569 | 80.57% | 0.10% | 6/7 |
+
+Baseline on the final calibration run: 1112/1/1827, coverage 37.84%. Pinned: 1260/12/1667, coverage 42.87%.
+
+Known calibration residuals, not patched: `formatSizeThousand` in Fossify File Manager was removed and its job
+taken over by the shared library's `formatSize` (another package, another name, near-identical body); Dexora and
+the baseline both answer it, which the truth counts as a wrong answer on a deleted method. Two matchable wrongs
+remain (`WindowInsetsAnimationCompat$Impl30.getAlpha` → a gesture listener's `getScaleFactor`, and a dav4jvm
+`GroupMembership$Factory.create` → another factory). A rule for these single cases would be fitting to them.
+
+### Evaluation result — NO-GO
+
+Run [50103509608](https://github.com/ramanacr/dexora/actions/runs/50103509608), matcher frozen at `194df2c`,
+12 evaluation pairs (6 apps × 2), each evaluated twice.
+
+| strategy | correct | wrong | rejected | deleted rejected | precision | coverage | wrong-rate |
+|---|---|---|---|---|---|---|---|
+| dexora | 3848 | 21 | 1923 | 50/53 | 99.46% | 66.47% | 0.36% |
+| baseline | 2025 | 25 | 3741 | 51/53 | 98.78% | 34.98% | 0.43% |
+| pinned | 2115 | 38 | 3636 | 53/53 | 98.24% | 36.53% | 0.65% |
+
+| gate | threshold | result | |
+|---|---|---|---|
+| corpus_size | ≥5 apps × ≥3 tags | 6 × 4 | pass |
+| dexora_wrong_rate | ≤0.5% | 0.36% | pass |
+| dexora_deleted_wrong | 0 | 3 | **fail** |
+| dexora_coverage | ≥80% | 66.47% | **fail** |
+| versus_baseline | more coverage at ≤ wrong-rate | 66.47% vs 34.98%, 0.36% vs 0.43% | pass |
+| repeat | identical reports | identical except timing | pass |
+
+**Verdict: NO-GO.** Thresholds are not relaxed and the matcher is not retuned on these pairs; doing either would
+make the number meaningless.
+
+What the evaluation shows (read after the freeze, for this record only):
+- Dexora roughly doubles the baseline's coverage on every pair and has the lower wrong-rate in aggregate
+  (0.36% vs 0.43%). Per pair it is not always lower: Markor v2.16.1 (0.84% vs 0.21%), Tusky v28.0 (0.40% vs
+  0.20%) and MaterialFiles v1.7.4 (0.71% vs 0.47%) are higher. It does not reach 80%.
+- Per-pair coverage spreads from 34.83% (MaterialFiles v1.7.4 → v1.7.5) to 93.60% (Markor v2.16.0 → v2.16.1).
+  The calibration pairs (71–93%) were not representative of the harder evaluation pairs.
+- Rejection causes on evaluation pairs: truth ranked below another candidate 837, no candidate passes the
+  normalised-descriptor filter 764 (38 on calibration), best below score or margin 220, exact tie 98, mutual
+  best withdrawn 4. The descriptor filter is the largest structural gap: when R8 changes a signature between
+  releases (argument removal, class merging, a type kept in one release and renamed in the other), the true
+  method is never a candidate.
+- The 3 wrong answers on deleted methods are all in Tusky: two RecyclerView adapter methods
+  (`NotificationsPagingAdapter.bindViewHolder`, `ConversationAdapter.onBindViewHolder`) and the
+  `ComposeActivity$QueuedMedia` constructor.
+- Known labelling error, found by the final review: at Tusky v28.0 `QueuedMedia` moved, unchanged, into
+  `ComposeViewModel.kt`. Its descriptor names its own nested types, so it changed with the move, the exact
+  `changed` test missed it and the method was labelled `deleted`. Dexora's answer is very likely the moved
+  constructor. The truth rule is fixed afterwards (a method of a vanished class whose simple name reappears with
+  the same method name is `no_truth`), but the spent pairs are not re-gated: the recorded verdict stands, and
+  without this case it would still fail on coverage and on 2 deleted wrongs.
+
+On the truth rules: the same-descriptor-newcomer rule applies to every strategy, but it removes cases where an
+answering strategy can go wrong (Dexora, baseline) more than the pinned strategy, which only answers when a name
+survives. On calibration it moved 7 `deleted` cases to `no_truth`, 6 of them Dexora's earlier wrong answers.
+
+Any next attempt needs a new matcher change justified on calibration pairs and **new, unseen evaluation pairs**
+(later tags), because these 12 have now been read. That is an owner decision.

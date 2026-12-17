@@ -125,16 +125,30 @@ def _multiset_jaccard(a, b):
     return sum(min(a.get(k, 0), b.get(k, 0)) for k in keys) / sum(max(a.get(k, 0), b.get(k, 0)) for k in keys)
 
 
+_SIMS = (('strings', _jaccard), ('call_context', _jaccard), ('api', _jaccard), ('literals', _multiset_jaccard))
+
+
+def feature_sims(a, b):
+    """Per-feature similarity; None for a feature empty on both sides (absence of evidence, not agreement)."""
+    out = {'shape': 0.5 * _cosine(a['opcodes'], b['opcodes']) + 0.5 * _multiset_jaccard(a['ngrams'], b['ngrams'])}
+    for key, sim in _SIMS:
+        x, y = (a['api_callees'], b['api_callees']) if key == 'api' else (a[key], b[key])
+        out[key] = sim(x, y) if (x or y) else None
+    return out
+
+
+def weighted(sims, weights=None):
+    """Weighted mean over the features present (non-None)."""
+    w = weights or GENERIC_WEIGHTS
+    parts = [(w[k], v) for k, v in sims.items() if v is not None]
+    total = sum(wt for wt, _ in parts)
+    return round(sum(wt * v for wt, v in parts) / total, 4) if total else 0.0
+
+
 def generic_score(a, b):
     """Weighted similarity over the evidence present. A feature empty on both sides (no strings, no call context,
     no API callees, no literals) is absence of evidence, not agreement: it drops out of the weighted average."""
-    w = GENERIC_WEIGHTS
-    parts = [(w['shape'], 0.5 * _cosine(a['opcodes'], b['opcodes']) + 0.5 * _multiset_jaccard(a['ngrams'], b['ngrams']))]
-    for key, sim in (('strings', _jaccard), ('call_context', _jaccard), ('api', _jaccard), ('literals', _multiset_jaccard)):
-        x, y = (a['api_callees'], b['api_callees']) if key == 'api' else (a[key], b[key])
-        if x or y:
-            parts.append((w[key], sim(x, y)))
-    return round(sum(wt * v for wt, v in parts) / sum(wt for wt, _ in parts), 4)
+    return weighted(feature_sims(a, b))
 
 
 _IDENTITY = (('strings', _jaccard), ('call_context', _jaccard), ('literals', _multiset_jaccard))
@@ -163,6 +177,61 @@ def match_method(old, new_methods, *, keep=frozenset()):
     if ident is not None and ident < MIN_SCORE:
         return None, evidence
     return cands[ranked[0][1]], evidence
+
+
+CONTEXT_MIN_ANCHORS, CONTEXT_MIN_SHARE, CONTEXT_MAX_SIBLINGS = 2, 2 / 3, 40
+
+
+def match_with_context(old, new_methods, *, siblings=(), keep=frozenset(), new_by_class=None, cache=None,
+                       old_methods=None):
+    """`match_method`, then anchor propagation for a rejected method: its sibling methods (same v1 class) that
+    match confidently vote for a v2 class; with >= CONTEXT_MIN_ANCHORS anchors and a >= CONTEXT_MIN_SHARE majority,
+    the method is matched again among that class's methods only, under the same score, margin and identity rules.
+    A tie between look-alikes in different classes is decided by where the class went; a tie inside it is not.
+    With `old_methods`, an answer is withdrawn when it confidently matches back to a different v1 method."""
+    got, ev = match_method(old, new_methods, keep=keep)
+    ev['context'] = ev['reverse'] = ev['kept_name'] = None
+    if got is None and ev['candidates']:
+        got = _by_context(old, new_methods, ev, siblings, keep, new_by_class, cache)
+    if got is not None and old_methods is not None:
+        back = match_method(got, old_methods, keep=keep)[0]
+        if back is not None and _member(back) != _member(old):
+            ev['reverse'] = _member(back)
+            return None, ev
+    return got, ev
+
+
+def _by_context(old, new_methods, ev, siblings, keep, new_by_class, cache):
+    cache = {} if cache is None else cache
+    votes = {}
+    for sib in sorted(siblings, key=_member)[:CONTEXT_MAX_SIBLINGS]:
+        key = _member(sib)
+        if key not in cache:
+            cache[key] = match_method(sib, new_methods, keep=keep)[0]
+        if cache[key] is not None:
+            votes[cache[key]['class']] = votes.get(cache[key]['class'], 0) + 1
+    anchors = sum(votes.values())
+    if not votes:
+        return None
+    cls, n = max(sorted(votes.items()), key=lambda kv: kv[1])
+    if n < CONTEXT_MIN_ANCHORS or n < CONTEXT_MIN_SHARE * anchors:
+        return None
+    pool = new_by_class.get(cls, []) if new_by_class is not None else [m for m in new_methods if m['class'] == cls]
+    ev['context'] = {'class': cls, 'votes': n, 'anchors': anchors}
+    got = match_method(old, pool, keep=keep)[0]
+    if got is None and kept_name(old['name']):
+        want = normalize_descriptor(old['descriptor'], keep)
+        same = [m for m in pool if m['name'] == old['name'] and normalize_descriptor(m['descriptor'], keep) == want]
+        if len(same) == 1:
+            got = same[0]
+            ev['kept_name'] = _member(got)
+    return got
+
+
+def kept_name(name):
+    """A name the obfuscator left alone: R8 hands out 1-3 letter names, so a longer one (or a constructor /
+    initializer) survived a keep rule or is not renamed. Only used inside a class the anchors already chose."""
+    return name in ('<init>', '<clinit>') or len(name) >= 4
 
 
 def _precondition(op, m):

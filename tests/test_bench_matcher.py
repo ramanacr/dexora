@@ -139,3 +139,96 @@ class MatcherTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FeatureSimsTests(unittest.TestCase):
+    def test_generic_score_is_the_weighted_mean_of_present_sims(self):
+        from dexora import migrate
+        f = lambda strings: {'opcodes': Counter(['const', 'return']), 'ngrams': Counter(), 'strings': set(strings),
+                             'call_context': set(), 'api_callees': frozenset(), 'literals': Counter()}
+        a, b = f(['x']), f(['y'])
+        sims = migrate.feature_sims(a, b)
+        self.assertEqual((sims['strings'], sims['call_context'], sims['api'], sims['literals']), (0.0, None, None, None))
+        self.assertEqual(migrate.generic_score(a, b), migrate.weighted(sims))
+        self.assertEqual(migrate.weighted(sims, {**migrate.GENERIC_WEIGHTS, 'strings': 0}), round(sims['shape'], 4))
+
+
+class ContextMatchTests(unittest.TestCase):
+    """Anchor propagation: a method tied between look-alikes in different v2 classes is decided by where its
+    sibling methods (same v1 class) confidently went. Same score, margin and identity rules inside that class."""
+
+    @staticmethod
+    def f(cls, name, strings=(), ops=('iget', 'return')):
+        return {'class': cls, 'name': name, 'descriptor': f'{name}()I', 'access': 'public',
+                'strings': set(strings), 'call_context': set(), 'api_callees': frozenset(),
+                'opcodes': Counter(ops), 'ngrams': Counter(zip(ops, ops[1:], ops[2:])), 'instruction_count': len(ops),
+                'literals': Counter()}
+
+    def setUp(self):
+        f = self.f
+        self.v1 = [f('La/a;', 'x'), f('La/a;', 'y', ['alpha'], ('const-string', 'return')),
+                   f('La/a;', 'z', ['beta'], ('const-string', 'return'))]
+        self.v2 = [f('Lp/p;', 'q'), f('Lr/r;', 'q'),  # x's body twice: a tie on its own features
+                   f('Lp/p;', 'm', ['alpha'], ('const-string', 'return')),
+                   f('Lp/p;', 'n', ['beta'], ('const-string', 'return'))]
+
+    def match(self, v1=None, v2=None):
+        v1, v2 = v1 or self.v1, v2 or self.v2
+        return migrate.match_with_context(v1[0], v2, siblings=v1[1:])
+
+    def test_tie_alone_is_rejected(self):
+        self.assertIsNone(migrate.match_method(self.v1[0], self.v2)[0])
+
+    def test_siblings_decide_the_class(self):
+        got, ev = self.match()
+        self.assertEqual((got['class'], got['name']), ('Lp/p;', 'q'))
+        self.assertEqual(ev['context'], {'class': 'Lp/p;', 'votes': 2, 'anchors': 2})
+
+    def test_split_votes_reject(self):
+        f = self.f
+        v2 = self.v2[:3] + [f('Lr/r;', 'n', ['beta'], ('const-string', 'return'))]
+        self.assertIsNone(self.match(v2=v2)[0])
+
+    def test_one_anchor_is_not_enough(self):
+        self.assertIsNone(self.match(v1=self.v1[:2])[0])
+
+    def test_tie_inside_the_voted_class_still_rejects(self):
+        f = self.f
+        v2 = self.v2 + [f('Lp/p;', 'q2')]
+        self.assertIsNone(self.match(v2=v2)[0])
+
+    def test_kept_name_breaks_a_tie_inside_the_voted_class(self):
+        f = self.f
+        v1 = [f('La/a;', 'getAlpha')] + self.v1[1:]
+        v2 = self.v2 + [f('Lp/p;', 'getAlpha')]
+        got, ev = self.match(v1=v1, v2=v2)
+        self.assertEqual((got['class'], got['name']), ('Lp/p;', 'getAlpha'))
+        self.assertEqual(ev['kept_name'], 'Lp/p;->getAlpha()I')
+
+    def test_obfuscator_short_name_is_not_evidence(self):
+        f = self.f
+        v1 = [f('La/a;', 'ab')] + self.v1[1:]
+        v2 = self.v2 + [f('Lp/p;', 'ab')]
+        self.assertIsNone(self.match(v1=v1, v2=v2)[0])
+
+    def test_kept_name_outside_the_voted_class_is_not_used(self):
+        f = self.f
+        v1 = [f('La/a;', 'getAlpha')] + self.v1[1:]
+        v2 = self.v2 + [f('Lp/p;', 'q2'), f('Lr/r;', 'getAlpha')]
+        self.assertIsNone(self.match(v1=v1, v2=v2)[0])
+
+
+class MutualBestTests(unittest.TestCase):
+    """An answer is withdrawn when the chosen v2 method confidently matches back to a different v1 method."""
+    f = staticmethod(ContextMatchTests.f)
+
+    def test_answer_owned_by_another_v1_method_is_rejected(self):
+        f = self.f
+        gone = f('La/a;', 'thousand', ['size'], ('const-string', 'invoke', 'return'))
+        kept = f('Lc/c;', 'format', ['size', 'unit'], ('const-string', 'const-string', 'invoke', 'return'))
+        new = [f('Lc/c;', 'format', ['size', 'unit'], ('const-string', 'const-string', 'invoke', 'return'))]
+        self.assertIsNotNone(migrate.match_method(gone, new)[0])  # alone, it is a confident look-alike
+        got, ev = migrate.match_with_context(gone, new, old_methods=[gone, kept])
+        self.assertIsNone(got)
+        self.assertEqual(ev['reverse'], 'Lc/c;->format()I')
+        self.assertIsNotNone(migrate.match_with_context(kept, new, old_methods=[gone, kept])[0])

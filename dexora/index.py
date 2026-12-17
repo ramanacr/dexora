@@ -95,8 +95,15 @@ _STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
 _RES_ID = re.compile(r'\b0x(7f[0-9a-f]{6})\b')
 
 
+_LONE_SURROGATE = re.compile('[\ud800-\udfff]')
+
+
 def _unescape(s):
-    return s.encode('latin-1', 'backslashreplace').decode('unicode_escape')
+    u = s.encode('latin-1', 'backslashreplace').decode('unicode_escape')
+    # Smali writes non-BMP characters as UTF-16 escape pairs: join them. An unpaired surrogate (valid in DEX,
+    # not in UTF-8) is kept as its escape text, so every string stays storable and distinct.
+    u = u.encode('utf-16-le', 'surrogatepass').decode('utf-16-le', 'surrogatepass')
+    return _LONE_SURROGATE.sub(lambda m: f'\\u{ord(m.group()):04x}', u)
 
 
 def parse_smali(text):

@@ -88,6 +88,19 @@ class EvaluatePairTests(unittest.TestCase):
         self.assertEqual(p['counts']['pinned'], counts(rejected=1, matchable=1, deleted=1, deleted_rejected=1))
         self.assertEqual(p['cases'][0]['dexora'], {'answer': 'Lc/d;->q(Lc/e;I)I', 'outcome': 'correct'})
         self.assertEqual(p['seed'], 3)
+        self.assertIsNone(p['cases'][0]['original'])
+        q = report.evaluate_pair('app', '1', '2', 'evaluation', sorted(labels), labels, v1, v2,
+                                 originals={'La/a;->a(La/b;I)I': 'com.ex.Svc.load(com.ex.Req,int)int'})
+        self.assertEqual(q['cases'][0]['original'], 'com.ex.Svc.load(com.ex.Req,int)int')
+        self.assertEqual(report.SCHEMA_VERSION, 2)
+        ev = q['cases'][0]['evidence']
+        self.assertEqual(ev['candidates'], 1)
+        self.assertEqual(ev['best']['member'], 'Lc/d;->q(Lc/e;I)I')
+        self.assertEqual(ev['truth']['sims'], ev['best']['sims'])
+        self.assertEqual(set(ev['truth']['sims']), {'shape', 'strings', 'call_context', 'api', 'literals'})
+        self.assertIsNone(ev['second'])
+        self.assertIsNone(ev['context'])  # answered without propagation
+        self.assertIsNone(q['cases'][1]['evidence']['truth'])  # deleted: no truth candidate
 
 
 class GateTests(unittest.TestCase):

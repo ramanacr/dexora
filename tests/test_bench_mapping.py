@@ -103,6 +103,48 @@ class TruthTests(unittest.TestCase):
         no_src = truth.label_pair(self.m1, self.m2, None)
         self.assertEqual(no_src['La/a;->d()V'].kind, 'no_truth')
 
+    def test_label_deleted_needs_v1_source_presence(self):
+        # Library code is never in the app's source: its absence from v2 source proves nothing. Deletion needs
+        # the method declared in v1's source and absent from v2's.
+        src1 = {('com.ex.Service', 'gone')}
+        lab = truth.label_pair(self.m1, self.m2, self.src2, src1)
+        self.assertEqual(lab['La/a;->d()V'].kind, 'deleted')
+        self.assertEqual(lab['La/a;->f()V'].kind, 'no_truth')   # not visible in v1 source either
+        self.assertEqual(lab['La/a;->a(La/b;I)Ljava/lang/String;'].kind, 'matchable')  # unaffected
+
+    def test_same_signature_newcomer_makes_deletion_ambiguous(self):
+        # v2 adds a new ()V method to Service: `gone()` may have been renamed to it, or replaced by it. Names cannot
+        # tell, so the case has no truth (for every strategy) instead of "the right answer is to reject".
+        text = (R8 / 'mapping-v2.txt').read_text(encoding='utf-8').replace(
+            '    12:12:void dup():90:90 -> h\n', '    12:12:void dup():90:90 -> h\n    13:13:void renamedGone():50:50 -> s\n')
+        m2 = mapping.parse(text)
+        src1 = {('com.ex.Service', 'gone')}
+        lab = truth.label_pair(self.m1, m2, self.src2, src1)
+        self.assertEqual(lab['La/a;->d()V'].kind, 'no_truth')
+        self.assertEqual(truth.label_pair(self.m1, self.m2, self.src2, src1)['La/a;->d()V'].kind, 'deleted')
+
+    def test_method_of_a_moved_class_is_not_deleted(self):
+        # Service moved (here: became a nested class of another file) and its own types moved with it, so the
+        # descriptor changes too. A same-named method in a same-named v2 class means the class moved: no truth.
+        text = (R8 / 'mapping-v2.txt').read_text(encoding='utf-8').replace(
+            'com.ex.Service -> b.x:', 'com.ex.vm.Model$Service -> b.x:').replace(
+            'void com.ex.Service.inlinedLater()', 'void com.ex.vm.Model$Service.inlinedLater()').replace(
+            '    12:12:void dup():90:90 -> h\n', '    12:12:void dup():90:90 -> h\n    13:13:void gone(int):50:50 -> t\n')
+        m2 = mapping.parse(text)
+        src1 = {('com.ex.Service', 'gone')}
+        self.assertEqual(truth.label_pair(self.m1, m2, self.src2, src1)['La/a;->d()V'].kind, 'no_truth')
+
+    def test_same_named_method_elsewhere_does_not_hide_a_deletion(self):
+        text = (R8 / 'mapping-v2.txt').read_text(encoding='utf-8').replace(
+            '    1:1:void moveMe(long):100:100 -> a\n', '    1:1:void moveMe(long):100:100 -> a\n    2:2:void gone(int):5:5 -> b\n')
+        m2 = mapping.parse(text)
+        src1 = {('com.ex.Service', 'gone')}
+        self.assertEqual(truth.label_pair(self.m1, m2, self.src2, src1)['La/a;->d()V'].kind, 'deleted')
+
+    def test_dollar_names_are_compiler_made(self):
+        for name in ('setupTabs$lambda$2$1', 'write$Self$commons_release', 'setOnScroll$gallery_24_fossRelease'):
+            self.assertTrue(truth.is_synthetic('a.B', name), name)
+
     def test_label_inlined_but_in_source_is_no_truth(self):
         self.assertEqual(self.L('La/a;->e()V').kind, 'no_truth')
 
@@ -116,6 +158,13 @@ class TruthTests(unittest.TestCase):
                           ('a.B$WhenMappings', '<clinit>'), ('a.B', 'foo$default'), ('a.B$$Lambda$1', 'run')]:
             self.assertTrue(truth.is_synthetic(cls, name), (cls, name))
         self.assertFalse(truth.is_synthetic('com.ex.Service', 'load'))
+        # Compiler-numbered identities: Kotlin lambdas and members of anonymous/local classes are renumbered
+        # between releases, so their name says nothing about which method survived.
+        for cls, name in [('a.B', 'getSizes$lambda$0'), ('a.B', 'onClick$lambda-3'), ('a.B$1', 'run'),
+                          ('a.B$load$2', 'invokeSuspend'), ('a.B$load$2$1', '<init>')]:
+            self.assertTrue(truth.is_synthetic(cls, name), (cls, name))
+        for cls, name in [('a.B$Companion', 'of'), ('a.B$Inner', 'run'), ('a.B', 'v2Lambda'), ('a.R2D2', 'x')]:
+            self.assertFalse(truth.is_synthetic(cls, name), (cls, name))
         self.assertEqual(self.L('La/c;-><clinit>()V').kind, 'no_truth')
         self.assertEqual(self.L('La/d;->a()V').kind, 'no_truth')  # R8-synthesized
 

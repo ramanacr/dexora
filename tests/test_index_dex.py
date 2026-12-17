@@ -32,6 +32,13 @@ class DexIndexTests(unittest.TestCase):
         got = {t for (t,) in self._con().execute("SELECT target FROM refs WHERE kind='string'")}
         self.assertEqual(got, {'café "quoted"'})
 
+    def test_unescape_joins_surrogate_pairs_and_keeps_lone_ones_storable(self):
+        # baksmali writes non-BMP characters as UTF-16 escape pairs and may emit unpaired surrogates (real apps do).
+        self.assertEqual(index._unescape('\\ud83d\\ude00 ok'), '\U0001F600 ok')
+        lone = index._unescape('a\\ud83db')
+        self.assertEqual(lone, 'a\\ud83db')  # kept as its escape text: lossless and valid UTF-8
+        lone.encode('utf-8')
+
     def test_build_dex_limits(self):
         with self.assertRaises(index.IndexError_):
             index.build_dex(DEX / 'ok', self.db, max_files=1)

@@ -1,0 +1,186 @@
+{
+ "schema": 1,
+ "scope": "P7 only: open-source apps built from public source in CI for analysis only. No APK, DEX, decoded tree or index of these apps is committed, uploaded or published; only reports are.",
+ "apps": [
+  {
+   "id": "fossify-calendar",
+   "repo": "https://github.com/FossifyOrg/Calendar",
+   "licence": "GPL-3.0",
+   "module": "app",
+   "task": ":app:minifyFossReleaseWithR8",
+   "jdk": "21",
+   "tags": [
+    {
+     "tag": "1.9.0",
+     "sha": "ef00acd7fa9b7d08166caacab8b673b2ba94fcd0",
+     "wrapper_sha256": "81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f"
+    },
+    {
+     "tag": "1.10.3",
+     "sha": "b269b99bb7152f126677278b486de24f6f1050ff",
+     "wrapper_sha256": "b3a875ddc1f044746e1b1a55f645584505f4a10438c1afea9f15e92a7c42ec13"
+    },
+    {
+     "tag": "1.11.0",
+     "sha": "c6fd00cab877d1c943781a2ff0342cbccbccc232",
+     "wrapper_sha256": "497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7"
+    },
+    {
+     "tag": "1.12.2",
+     "sha": "0a936ec8c43b669ffb0a8c29b0d08347066a75ae",
+     "wrapper_sha256": "3b8a25775a69158b5ad2b1d17a80a88dc7b40a352a73eb27d06c612a7ce68e98"
+    }
+   ]
+  },
+  {
+   "id": "fossify-file-manager",
+   "repo": "https://github.com/FossifyOrg/File-Manager",
+   "licence": "GPL-3.0",
+   "module": "app",
+   "task": ":app:minifyFossReleaseWithR8",
+   "jdk": "21",
+   "tags": [
+    {
+     "tag": "1.5.0",
+     "sha": "67d77b34311c0a7132cbc49716ab309b9b3ad7f7",
+     "wrapper_sha256": "81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f"
+    },
+    {
+     "tag": "1.6.1",
+     "sha": "6879b7871a10057df197b73508835c8772d98e47",
+     "wrapper_sha256": "b3a875ddc1f044746e1b1a55f645584505f4a10438c1afea9f15e92a7c42ec13"
+    },
+    {
+     "tag": "1.6.2",
+     "sha": "82b3c98c9a7b90d8af2c2ff0c39c87f5917e1b08",
+     "wrapper_sha256": "238e777fcddd7e34f9708186085def2abd6e08e658505b38718d79d74c21abd5"
+    },
+    {
+     "tag": "1.6.5",
+     "sha": "8425ad35abb0fc5d217787d519bc95125928657e",
+     "wrapper_sha256": "3b8a25775a69158b5ad2b1d17a80a88dc7b40a352a73eb27d06c612a7ce68e98"
+    }
+   ]
+  },
+  {
+   "id": "fossify-gallery",
+   "repo": "https://github.com/FossifyOrg/Gallery",
+   "licence": "GPL-3.0",
+   "module": "app",
+   "task": ":app:minifyFossReleaseWithR8",
+   "jdk": "21",
+   "tags": [
+    {
+     "tag": "1.10.0",
+     "sha": "f67ba43a4f6341ce4335e58c775c52174218f110",
+     "wrapper_sha256": "81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f"
+    },
+    {
+     "tag": "1.13.1",
+     "sha": "b28299dc33821eee8d108a9880ce87876cf31443",
+     "wrapper_sha256": "b3a875ddc1f044746e1b1a55f645584505f4a10438c1afea9f15e92a7c42ec13"
+    },
+    {
+     "tag": "1.14.0",
+     "sha": "f5d52cde20d9f05d225722bbebaa4f680ca0962e",
+     "wrapper_sha256": "497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7"
+    },
+    {
+     "tag": "1.14.3",
+     "sha": "b286bf52f755474bc4f8fdf1d68e17765d4316d4",
+     "wrapper_sha256": "497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7"
+    }
+   ]
+  },
+  {
+   "id": "markor",
+   "repo": "https://github.com/gsantner/markor",
+   "licence": "Apache-2.0",
+   "module": "app",
+   "task": ":app:minifyFlavorDefaultReleaseWithR8",
+   "jdk": "21",
+   "tags": [
+    {
+     "tag": "v2.15.2",
+     "sha": "f5237bafc3900d40a91c73d75978aac5cdd6b3e9",
+     "wrapper_sha256": "e996d452d2645e70c01c11143ca2d3742734a28da2bf61f25c82bdc288c9e637"
+    },
+    {
+     "tag": "v2.16.0",
+     "sha": "4cf0218e33eeaea65fd2b81b61540dfd67ec0dad",
+     "wrapper_sha256": "e996d452d2645e70c01c11143ca2d3742734a28da2bf61f25c82bdc288c9e637"
+    },
+    {
+     "tag": "v2.16.1",
+     "sha": "f33eb6a8dfb210f27bfe7294430d4d39b795bd0f",
+     "wrapper_sha256": "e996d452d2645e70c01c11143ca2d3742734a28da2bf61f25c82bdc288c9e637"
+    },
+    {
+     "tag": "v2026.10.0",
+     "sha": "04e8b92ab51ef950df5dc6efb4e21d2f1d43280c",
+     "wrapper_sha256": "e996d452d2645e70c01c11143ca2d3742734a28da2bf61f25c82bdc288c9e637"
+    }
+   ]
+  },
+  {
+   "id": "tusky",
+   "repo": "https://github.com/tuskyapp/Tusky",
+   "licence": "GPL-3.0",
+   "module": "app",
+   "task": ":app:minifyBlueReleaseWithR8",
+   "jdk": "21",
+   "tags": [
+    {
+     "tag": "v27.1",
+     "sha": "c630c47744c760cc4a21d048cff92252d317a479",
+     "wrapper_sha256": "2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046"
+    },
+    {
+     "tag": "v27.2",
+     "sha": "280f2f0a01df59ce765a7214f05055cc6109ce9a",
+     "wrapper_sha256": "2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046"
+    },
+    {
+     "tag": "v28.0",
+     "sha": "c53803df8fe8827663009a79294ab77328a818c4",
+     "wrapper_sha256": "81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f"
+    },
+    {
+     "tag": "v29.0",
+     "sha": "4605398381f7ffd0f2ce0d20a550cd462ca4cbd0",
+     "wrapper_sha256": "7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172"
+    }
+   ]
+  },
+  {
+   "id": "materialfiles",
+   "repo": "https://github.com/zhanghai/MaterialFiles",
+   "licence": "GPL-3.0",
+   "module": "app",
+   "task": ":app:minifyReleaseWithR8",
+   "jdk": "21",
+   "tags": [
+    {
+     "tag": "v1.7.2",
+     "sha": "0901066958e90e7cb142a53770d46b895d4daa62",
+     "wrapper_sha256": "e996d452d2645e70c01c11143ca2d3742734a28da2bf61f25c82bdc288c9e637"
+    },
+    {
+     "tag": "v1.7.3",
+     "sha": "2b9a6c1bde3bbdfc9691374b4ede0b84e2af6cc9",
+     "wrapper_sha256": "e996d452d2645e70c01c11143ca2d3742734a28da2bf61f25c82bdc288c9e637"
+    },
+    {
+     "tag": "v1.7.4",
+     "sha": "61a3cffede303d159ee9ad805319b89c21c3aa04",
+     "wrapper_sha256": "e996d452d2645e70c01c11143ca2d3742734a28da2bf61f25c82bdc288c9e637"
+    },
+    {
+     "tag": "v1.7.5",
+     "sha": "7254ab32c3a84f53f3569f9845bbb8e4b0b16f56",
+     "wrapper_sha256": "e996d452d2645e70c01c11143ca2d3742734a28da2bf61f25c82bdc288c9e637"
+    }
+   ]
+  }
+ ]
+}
