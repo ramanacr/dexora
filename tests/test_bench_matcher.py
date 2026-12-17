@@ -151,3 +151,48 @@ class FeatureSimsTests(unittest.TestCase):
         self.assertEqual((sims['strings'], sims['call_context'], sims['api'], sims['literals']), (0.0, None, None, None))
         self.assertEqual(migrate.generic_score(a, b), migrate.weighted(sims))
         self.assertEqual(migrate.weighted(sims, {**migrate.GENERIC_WEIGHTS, 'strings': 0}), round(sims['shape'], 4))
+
+
+class ContextMatchTests(unittest.TestCase):
+    """Anchor propagation: a method tied between look-alikes in different v2 classes is decided by where its
+    sibling methods (same v1 class) confidently went. Same score, margin and identity rules inside that class."""
+
+    @staticmethod
+    def f(cls, name, strings=(), ops=('iget', 'return')):
+        return {'class': cls, 'name': name, 'descriptor': f'{name}()I', 'access': 'public',
+                'strings': set(strings), 'call_context': set(), 'api_callees': frozenset(),
+                'opcodes': Counter(ops), 'ngrams': Counter(zip(ops, ops[1:], ops[2:])), 'instruction_count': len(ops),
+                'literals': Counter()}
+
+    def setUp(self):
+        f = self.f
+        self.v1 = [f('La/a;', 'x'), f('La/a;', 'y', ['alpha'], ('const-string', 'return')),
+                   f('La/a;', 'z', ['beta'], ('const-string', 'return'))]
+        self.v2 = [f('Lp/p;', 'q'), f('Lr/r;', 'q'),  # x's body twice: a tie on its own features
+                   f('Lp/p;', 'm', ['alpha'], ('const-string', 'return')),
+                   f('Lp/p;', 'n', ['beta'], ('const-string', 'return'))]
+
+    def match(self, v1=None, v2=None):
+        v1, v2 = v1 or self.v1, v2 or self.v2
+        return migrate.match_with_context(v1[0], v2, siblings=v1[1:])
+
+    def test_tie_alone_is_rejected(self):
+        self.assertIsNone(migrate.match_method(self.v1[0], self.v2)[0])
+
+    def test_siblings_decide_the_class(self):
+        got, ev = self.match()
+        self.assertEqual((got['class'], got['name']), ('Lp/p;', 'q'))
+        self.assertEqual(ev['context'], {'class': 'Lp/p;', 'votes': 2, 'anchors': 2})
+
+    def test_split_votes_reject(self):
+        f = self.f
+        v2 = self.v2[:3] + [f('Lr/r;', 'n', ['beta'], ('const-string', 'return'))]
+        self.assertIsNone(self.match(v2=v2)[0])
+
+    def test_one_anchor_is_not_enough(self):
+        self.assertIsNone(self.match(v1=self.v1[:2])[0])
+
+    def test_tie_inside_the_voted_class_still_rejects(self):
+        f = self.f
+        v2 = self.v2 + [f('Lp/p;', 'q2')]
+        self.assertIsNone(self.match(v2=v2)[0])

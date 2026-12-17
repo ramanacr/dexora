@@ -56,16 +56,17 @@ def _member(m):
     return None if m is None else f"{m['class']}->{m['descriptor']}"
 
 
-def answers(old, v2_list, v2_by_member, keep, expected=None):
+def answers(old, v2_list, v2_by_member, keep, expected=None, *, siblings=(), v2_by_class=None, cache=None):
     """The three strategies' answers for one v1 method: Dexora generic matcher, Morphe-style baseline, and
     `pinned` (the identical obfuscated member, as a hard-coded patch would use); plus Dexora's evidence."""
     mem = _member(old)
-    got, ev = migrate.match_method(old, v2_list, keep=keep)
+    got, ev = migrate.match_with_context(old, v2_list, siblings=siblings, keep=keep, new_by_class=v2_by_class,
+                                         cache=cache)
     top = ev['candidates']
     side = lambda m: None if m is None else {'member': m, 'sims': _rounded(migrate.feature_sims(old, v2_by_member[m]))}
     evidence = {'candidates': ev['candidate_count'], 'best': side(top[0]['member'] if top else None),
                 'second': side(top[1]['member'] if len(top) > 1 else None),
-                'truth': side(expected if expected in v2_by_member else None)}
+                'truth': side(expected if expected in v2_by_member else None), 'context': ev['context']}
     return {'dexora': _member(got), 'baseline': _member(baseline.match(old, v2_list, keep=keep)),
             'pinned': mem if mem in v2_by_member else None}, evidence
 
@@ -78,11 +79,19 @@ def evaluate_pair(app, v1, v2, split, cases, labels, v1_feats, v2_feats, keep=fr
                   originals=None):
     t0 = time.perf_counter()
     v2_list = [v2_feats[k] for k in sorted(v2_feats)]
+    v1_by_class, v2_by_class, cache = {}, {}, {}
+    for k in sorted(v1_feats):
+        v1_by_class.setdefault(v1_feats[k]['class'], []).append(v1_feats[k])
+    for m in v2_list:
+        v2_by_class.setdefault(m['class'], []).append(m)
     c = {s: dict.fromkeys(COUNT_KEYS, 0) for s in STRATEGIES}
     rows = []
     for mem in cases:
         label = labels[mem]
-        got, ev = answers(v1_feats[mem], v2_list, v2_feats, keep, label.v2_member) \
+        old = v1_feats.get(mem)
+        sibs = [m for m in v1_by_class.get(old['class'], []) if m is not old] if old else []
+        got, ev = answers(old, v2_list, v2_feats, keep, label.v2_member, siblings=sibs, v2_by_class=v2_by_class,
+                          cache=cache) \
             if label.kind in ('matchable', 'deleted') else (dict.fromkeys(STRATEGIES), None)
         row = {'member': mem, 'original': (originals or {}).get(mem), 'label': label.kind, 'expected': label.v2_member,
                'op': (ops or {}).get(mem), 'evidence': ev}

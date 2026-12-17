@@ -99,6 +99,7 @@ class EvaluatePairTests(unittest.TestCase):
         self.assertEqual(ev['truth']['sims'], ev['best']['sims'])
         self.assertEqual(set(ev['truth']['sims']), {'shape', 'strings', 'call_context', 'api', 'literals'})
         self.assertIsNone(ev['second'])
+        self.assertIsNone(ev['context'])  # answered without propagation
         self.assertIsNone(q['cases'][1]['evidence']['truth'])  # deleted: no truth candidate
 
 

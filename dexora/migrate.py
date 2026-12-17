@@ -179,6 +179,38 @@ def match_method(old, new_methods, *, keep=frozenset()):
     return cands[ranked[0][1]], evidence
 
 
+CONTEXT_MIN_ANCHORS, CONTEXT_MIN_SHARE, CONTEXT_MAX_SIBLINGS = 2, 2 / 3, 40
+
+
+def match_with_context(old, new_methods, *, siblings=(), keep=frozenset(), new_by_class=None, cache=None):
+    """`match_method`, then anchor propagation for a rejected method: its sibling methods (same v1 class) that
+    match confidently vote for a v2 class; with >= CONTEXT_MIN_ANCHORS anchors and a >= CONTEXT_MIN_SHARE majority,
+    the method is matched again among that class's methods only, under the same score, margin and identity rules.
+    A tie between look-alikes in different classes is decided by where the class went; a tie inside it is not."""
+    got, ev = match_method(old, new_methods, keep=keep)
+    ev['context'] = None
+    if got is not None or not ev['candidates']:
+        return got, ev
+    cache = {} if cache is None else cache
+    votes = {}
+    for sib in sorted(siblings, key=_member)[:CONTEXT_MAX_SIBLINGS]:
+        key = _member(sib)
+        if key not in cache:
+            cache[key] = match_method(sib, new_methods, keep=keep)[0]
+        if cache[key] is not None:
+            votes[cache[key]['class']] = votes.get(cache[key]['class'], 0) + 1
+    anchors = sum(votes.values())
+    if not votes:
+        return None, ev
+    cls, n = max(sorted(votes.items()), key=lambda kv: kv[1])
+    if n < CONTEXT_MIN_ANCHORS or n < CONTEXT_MIN_SHARE * anchors:
+        return None, ev
+    pool = new_by_class.get(cls, []) if new_by_class is not None else [m for m in new_methods if m['class'] == cls]
+    got, inner = match_method(old, pool, keep=keep)
+    ev['context'] = {'class': cls, 'votes': n, 'anchors': anchors}
+    return got, ev
+
+
 def _precondition(op, m):
     if op['op'] == 'set_boolean_return':
         return m['shape'] == f'const/4 0x{int(op["expect"])}|return'
