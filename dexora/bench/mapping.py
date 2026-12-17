@@ -44,7 +44,7 @@ def java_to_desc(ret, params):
 
 
 def parse(text):
-    classes, methods = {}, []
+    classes, groups = {}, []
     cls = obf = None
     cls_synth = False
     group, group_key = [], None
@@ -52,9 +52,8 @@ def parse(text):
 
     def flush():
         nonlocal group, group_key
-        for i, m in enumerate(group):
-            m.inlined = i < len(group) - 1
-            methods.append(m)
+        if group:
+            groups.append(group)
         group, group_key = [], None
 
     for raw in text.splitlines():
@@ -102,6 +101,25 @@ def parse(text):
             flush()
         last = mm
     flush()
+    # R8 class merging moves a method under a synthesized wrapper frame of the same name and descriptor (original
+    # line 0); the metadata marks only the wrapper's first line. Collapse it: the frame beneath is the real method.
+    # The wrapper's class is an obfuscated name (not a declared original class) and its descriptor may use merged
+    # types, so it is matched by name; the real method inherits the wrapper's residual signature.
+    ident = lambda m: (m.orig_class, m.orig_name, m.orig_desc)
+    wrappers = {ident(m) for g in groups for m in g if m.synthesized and m.orig_class not in classes}
+    residual = {ident(m): m.residual for g in groups for m in g if m.residual}
+    methods = []
+    for g in groups:
+        if len(g) >= 2 and ident(g[-1]) in wrappers and g[-2].orig_name == g[-1].orig_name:
+            if g[-2].residual is None and ident(g[-1]) in residual:
+                residual.setdefault(ident(g[-2]), residual[ident(g[-1])])
+            g = g[:-1]
+        for i, m in enumerate(g):
+            m.inlined = i < len(g) - 1
+            methods.append(m)
+    for m in methods:  # one method spans several line-range groups; the residual is given on one of them
+        if m.residual is None and not m.inlined:
+            m.residual = residual.get(ident(m))
     return Mapping(classes, methods)
 
 

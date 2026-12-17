@@ -23,6 +23,50 @@ class MappingTests(unittest.TestCase):
         self.assertFalse(any(x.orig_name == 'name' for x in m.methods))  # fields skipped
         self.assertTrue(all(x.synthesized for x in m.methods if x.orig_class == 'com.ex.Gen'))
 
+    def test_parse_class_merge_wrapper(self):
+        # R8 8.7 horizontal class merging: the moved method is an inline frame under a synthesized wrapper frame
+        # (original line 0). The wrapper is collapsed: the inner frame is the real method, the wrapper is dropped.
+        text = """com.dexora.synth.Svc00 -> a.c:
+    1:24:long com.dexora.synth.Svc02.saveBadge02(int,java.lang.String):21:21 -> A0
+    1:24:long a.Svc00.saveBadge02(int,java.lang.String):0 -> A0
+      # {"id":"com.android.tools.r8.synthesized"}
+    25:26:long com.dexora.synth.Svc02.saveBadge02(int,java.lang.String):25:25 -> A0
+    25:26:long a.Svc00.saveBadge02(int,java.lang.String):0 -> A0
+    27:28:void com.dexora.synth.Ut00.mix0(int):3:3 -> A0
+    27:28:long com.dexora.synth.Svc02.saveBadge02(int,java.lang.String):26:26 -> A0
+    27:28:long a.Svc00.saveBadge02(int,java.lang.String):0 -> A0
+    1:5:int com.dexora.synth.Svc00.loadUser00(int):10:14 -> B
+"""
+        m = mapping.parse(text)
+        real = [(x.orig_class, x.orig_name, x.inlined) for x in m.methods if not x.inlined]
+        self.assertEqual(set(real), {('com.dexora.synth.Svc02', 'saveBadge02', False),
+                                     ('com.dexora.synth.Svc00', 'loadUser00', False)})
+        self.assertFalse(any(x.orig_class == 'a.Svc00' for x in m.methods))
+        mix = [x for x in m.methods if x.orig_name == 'mix0']
+        self.assertTrue(mix and all(x.inlined for x in mix))
+        x = next(x for x in m.methods if x.orig_name == 'saveBadge02')
+        self.assertEqual(mapping.obf_member(m, x), 'La/c;->A0(ILjava/lang/String;)J')
+
+    def test_parse_class_merge_wrapper_with_merged_types(self):
+        # The wrapper's descriptor uses merged classes and carries the residual signature.
+        text = """com.dexora.synth.Mdl04 -> a.a:
+com.dexora.synth.Svc00 -> a.c:
+    1:29:int a.Svc00.loadTrack05(a.Mdl00,a.Mdl00,int):0 -> S
+      # {"id":"com.android.tools.r8.synthesized"}
+      # {"id":"com.android.tools.r8.residualsignature","signature":"(La/a;La/a;I)I"}
+    30:31:int com.dexora.synth.Svc05.loadTrack05(com.dexora.synth.Mdl04,com.dexora.synth.Mdl06,int):9:9 -> S
+    30:31:int a.Svc00.loadTrack05(a.Mdl00,a.Mdl00,int):0 -> S
+"""
+        m = mapping.parse(text)
+        real = [x for x in m.methods if not x.inlined and not x.synthesized]
+        self.assertEqual([(x.orig_class, x.orig_name) for x in real], [('com.dexora.synth.Svc05', 'loadTrack05')])
+        self.assertEqual(mapping.obf_member(m, real[0]), 'La/c;->S(La/a;La/a;I)I')
+        # a later line range of the same method without a wrapper frame gets the same residual member
+        m = mapping.parse(text + "    32:33:int com.dexora.synth.Svc05.loadTrack05(com.dexora.synth.Mdl04,"
+                                 "com.dexora.synth.Mdl06,int):10:10 -> S\n")
+        members = {mapping.obf_member(m, x) for x in m.methods if not x.inlined and not x.synthesized}
+        self.assertEqual(members, {'La/c;->S(La/a;La/a;I)I'})
+
     def test_descriptor_conversion(self):
         self.assertEqual(mapping.java_to_desc('int', ['java.lang.String[]', 'long']), '([Ljava/lang/String;J)I')
         self.assertEqual(mapping.java_to_desc('void', []), '()V')

@@ -1,0 +1,2 @@
+-keep class com.dexora.synth.Main { public static void main(java.lang.String[]); }
+-dontwarn
