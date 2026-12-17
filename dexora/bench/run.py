@@ -56,6 +56,12 @@ def build_and_index(src, out, *, sdk, baksmali_jar, builder=r8.build, disassembl
     return mapping.parse(o.mapping.read_text(encoding='utf-8')), by_member
 
 
+def originals(mp):
+    """{obfuscated member: 'orig.Class.name(desc)'} for the methods a mapping keeps (inline frames excluded)."""
+    return {mapping.obf_member(mp, x): f'{x.orig_class}.{x.orig_name}{x.orig_desc}' for x in mp.methods
+            if not x.inlined}
+
+
 def synthetic_gates(cases, agg):
     """P7-A gate: Dexora gives 0 wrong answers, and every operator yields at least one scored case."""
     fail = ['synthetic_wrong'] if agg['strategies']['dexora']['counts']['wrong'] else []
@@ -88,7 +94,7 @@ def synthetic(*, sdk, baksmali_jar, out, seed=7, variants=24, builder=r8.build, 
                     lab = Label('no_truth')
                 labels[k], op_of[k] = lab, mu.op
         pairs.append(report.evaluate_pair('synthetic', 'v0', name, 'evaluation', sorted(labels), labels, f0, fi,
-                                          seed=vseed, ops=op_of))
+                                          seed=vseed, ops=op_of, originals=originals(m0)))
     agg = report.aggregate(pairs)
     gates = synthetic_gates([c for p in pairs for c in p['cases']], agg)
     rep = {'schema': report.SCHEMA_VERSION, 'kind': 'synthetic', 'pairs': pairs, 'aggregate': agg, 'gates': gates,
@@ -148,7 +154,8 @@ def evaluate(corpus, cache_dir, baksmali_jar, out, *, split='all', pair=None, di
                 lab = truth.Label('no_truth')
             labels[k] = lab
         cases = sample.stratified(labels, f1, seed=seed)
-        pairs.append(report.evaluate_pair(p['app'], p['v1'], p['v2'], p['split'], cases, labels, f1, f2, seed=seed))
+        pairs.append(report.evaluate_pair(p['app'], p['v1'], p['v2'], p['split'], cases, labels, f1, f2, seed=seed,
+                                          originals=originals(m1)))
     shutil.rmtree(out / 'work', ignore_errors=True)
     return _finish(pairs, corpus, 'pair' if pair is not None else split, t0, out)
 

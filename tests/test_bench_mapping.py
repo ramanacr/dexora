@@ -116,6 +116,13 @@ class TruthTests(unittest.TestCase):
                           ('a.B$WhenMappings', '<clinit>'), ('a.B', 'foo$default'), ('a.B$$Lambda$1', 'run')]:
             self.assertTrue(truth.is_synthetic(cls, name), (cls, name))
         self.assertFalse(truth.is_synthetic('com.ex.Service', 'load'))
+        # Compiler-numbered identities: Kotlin lambdas and members of anonymous/local classes are renumbered
+        # between releases, so their name says nothing about which method survived.
+        for cls, name in [('a.B', 'getSizes$lambda$0'), ('a.B', 'onClick$lambda-3'), ('a.B$1', 'run'),
+                          ('a.B$load$2', 'invokeSuspend'), ('a.B$load$2$1', '<init>')]:
+            self.assertTrue(truth.is_synthetic(cls, name), (cls, name))
+        for cls, name in [('a.B$Companion', 'of'), ('a.B$Inner', 'run'), ('a.B', 'v2Lambda'), ('a.R2D2', 'x')]:
+            self.assertFalse(truth.is_synthetic(cls, name), (cls, name))
         self.assertEqual(self.L('La/c;-><clinit>()V').kind, 'no_truth')
         self.assertEqual(self.L('La/d;->a()V').kind, 'no_truth')  # R8-synthesized
 

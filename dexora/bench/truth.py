@@ -7,6 +7,7 @@ Identity of a method is its original class + name + descriptor. Labels per obfus
 - no_truth:  synthetic, duplicated identity, present in v2 source but not in v2's DEX, or no source to decide.
 """
 from collections import Counter
+import re
 from dataclasses import dataclass
 from typing import Literal
 
@@ -19,8 +20,16 @@ class Label:
     v2_member: str | None = None
 
 
+_NUMBERED_NAME = re.compile(r'\$lambda[$-]\d+$')   # Kotlin lambda bodies: `f$lambda$0`, older `f$lambda-0`
+_NUMBERED_CLASS = re.compile(r'\$\d+(\$|$)')       # anonymous/local classes: `A$1`, `A$load$2`, `A$load$2$1`
+
+
 def is_synthetic(orig_class, orig_name):
+    """Compiler-generated or compiler-numbered identities. Numbered ones are renumbered between releases, so a
+    name match (or its absence) says nothing about which method survived: their labels would be guesses."""
     simple = orig_class.rsplit('.', 1)[-1]
+    if _NUMBERED_NAME.search(orig_name) or _NUMBERED_CLASS.search(simple):
+        return True
     return (orig_name.startswith(('lambda$', 'access$', '$')) or orig_name.endswith('$default')
             or '$$' in orig_class or '-$$' in orig_class or simple.endswith('$WhenMappings')
             or '$$' in orig_name or 'ExternalSynthetic' in orig_class)
