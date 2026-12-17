@@ -71,6 +71,29 @@ class RegressionMatrixTests(unittest.TestCase):
                         transform.apply(transform.validate(json.loads(path.read_text())), copy, db)
                     self.assertEqual(core.content_snapshot(copy), before)
 
+    def test_rebuild_equivalence_allows_only_reencoded_rewritten_xml(self):
+        spec = transform.load(ROOT / 'specs/regression/combined.json')
+        w = self.work(); w.mkdir()
+        out = transform.run(spec, TREES[0], w)
+        applied = w / 'applied.db'; index.build(out['tree'], applied)
+
+        def variant(edit):
+            tree = self.work(); shutil.copytree(out['tree'], tree)
+            edit(tree)
+            db = self.tmp / f'{self.n}.db'; index.build(tree, db)
+            return db
+
+        strings = 'res/values/strings.xml'
+        reencoded = variant(lambda t: (t / strings).write_text(
+            (t / strings).read_text().replace("<?xml version='1.0' encoding='utf-8'?>", '<?xml version="1.0" encoding="utf-8"?>') + '\n'))
+        self.assertEqual(pipeline.rebuild_equivalent(spec, out['resolved'], applied, reencoded), [strings])
+        self.assertEqual(pipeline.rebuild_equivalent(spec, out['resolved'], applied, applied), [])
+        smali = variant(lambda t: (t / SMALI).write_text((t / SMALI).read_text().replace('UNCHANGED: ALL', 'UNCHANGED: ODD')))
+        public = variant(lambda t: (t / 'res/values/public.xml').write_text((t / 'res/values/public.xml').read_text() + '\n'))
+        for db in (smali, public):
+            with self.assertRaises(core.Rejected):
+                pipeline.rebuild_equivalent(spec, out['resolved'], applied, db)
+
     def test_ui_expectations(self):
         p0 = transform.load(ROOT / 'specs/p0-fixture.json')
         self.assertEqual(pipeline.ui_expect(), {'label': 'Dexora Fixture', 'large': False, 'marker': 'UNCHANGED: READY'})
