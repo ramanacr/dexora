@@ -146,9 +146,9 @@ def evaluate(corpus, cache_dir, baksmali_jar, out, *, split='all', pair=None, di
                 loaded = {k: v for k, v in loaded.items() if k[0] == p['app'] and k[1] in (p['sha1'], p['sha2'])}
                 loaded[(p['app'], sha)] = load_version(cache_dir / p['app'] / sha, out / 'work' / p['app'] / sha,
                                                        baksmali_jar=baksmali_jar, disassembler=disassembler)
-        (m1, f1, _), (m2, f2, src2) = loaded[(p['app'], p['sha1'])], loaded[(p['app'], p['sha2'])]
+        (m1, f1, src1), (m2, f2, src2) = loaded[(p['app'], p['sha1'])], loaded[(p['app'], p['sha2'])]
         labels = {}
-        for k, lab in truth.label_pair(m1, m2, src2).items():
+        for k, lab in truth.label_pair(m1, m2, src2, src1).items():
             # The mapping and the disassembled DEX must agree; a member missing from either is not scored.
             if k not in f1 or (lab.kind == 'matchable' and lab.v2_member not in f2):
                 lab = truth.Label('no_truth')

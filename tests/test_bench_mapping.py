@@ -103,6 +103,19 @@ class TruthTests(unittest.TestCase):
         no_src = truth.label_pair(self.m1, self.m2, None)
         self.assertEqual(no_src['La/a;->d()V'].kind, 'no_truth')
 
+    def test_label_deleted_needs_v1_source_presence(self):
+        # Library code is never in the app's source: its absence from v2 source proves nothing. Deletion needs
+        # the method declared in v1's source and absent from v2's.
+        src1 = {('com.ex.Service', 'gone')}
+        lab = truth.label_pair(self.m1, self.m2, self.src2, src1)
+        self.assertEqual(lab['La/a;->d()V'].kind, 'deleted')
+        self.assertEqual(lab['La/a;->f()V'].kind, 'no_truth')   # not visible in v1 source either
+        self.assertEqual(lab['La/a;->a(La/b;I)Ljava/lang/String;'].kind, 'matchable')  # unaffected
+
+    def test_dollar_names_are_compiler_made(self):
+        for name in ('setupTabs$lambda$2$1', 'write$Self$commons_release', 'setOnScroll$gallery_24_fossRelease'):
+            self.assertTrue(truth.is_synthetic('a.B', name), name)
+
     def test_label_inlined_but_in_source_is_no_truth(self):
         self.assertEqual(self.L('La/a;->e()V').kind, 'no_truth')
 
