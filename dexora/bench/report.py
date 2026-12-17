@@ -12,7 +12,7 @@ COUNT_KEYS = ('correct', 'wrong', 'wrong_deleted', 'rejected', 'deleted_rejected
 METRIC_KEYS = ('precision', 'coverage', 'wrong_rate', 'deleted_rejected_rate')
 REPORT_KEYS = ('schema', 'kind', 'pairs', 'aggregate', 'gates', 'verdict', 'timing')
 PAIR_KEYS = ('app', 'v1', 'v2', 'split', 'seed', 'cases', 'counts', 'metrics', 'timing')
-CASE_KEYS = ('member', 'label', 'expected', *STRATEGIES)
+CASE_KEYS = ('member', 'label', 'expected', 'op', *STRATEGIES)  # op: P7-A mutation operator, else null
 SCHEMA_KEYS = {'report': REPORT_KEYS, 'pair': PAIR_KEYS, 'case': CASE_KEYS, 'counts': COUNT_KEYS,
                'metrics': METRIC_KEYS}
 # Hard gates (owner decision, 17 December 2026). Never relaxed; a failure is recorded as NO-GO.
@@ -62,7 +62,7 @@ def answers(old, v2_list, v2_by_member, keep):
             'pinned': mem if mem in v2_by_member else None}
 
 
-def evaluate_pair(app, v1, v2, split, cases, labels, v1_feats, v2_feats, keep=frozenset(), *, seed=None):
+def evaluate_pair(app, v1, v2, split, cases, labels, v1_feats, v2_feats, keep=frozenset(), *, seed=None, ops=None):
     t0 = time.perf_counter()
     v2_list = [v2_feats[k] for k in sorted(v2_feats)]
     c = {s: dict.fromkeys(COUNT_KEYS, 0) for s in STRATEGIES}
@@ -71,7 +71,7 @@ def evaluate_pair(app, v1, v2, split, cases, labels, v1_feats, v2_feats, keep=fr
         label = labels[mem]
         got = answers(v1_feats[mem], v2_list, v2_feats, keep) if label.kind in ('matchable', 'deleted') else \
             dict.fromkeys(STRATEGIES)
-        row = {'member': mem, 'label': label.kind, 'expected': label.v2_member}
+        row = {'member': mem, 'label': label.kind, 'expected': label.v2_member, 'op': (ops or {}).get(mem)}
         for s in STRATEGIES:
             out = outcome(label, got[s])
             tally(c[s], label, out)

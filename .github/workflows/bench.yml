@@ -1,0 +1,60 @@
+name: P7 benchmark
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: bench-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+      - name: Detect benchmark-relevant changes in this push
+        id: filter
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          if [[ "$EVENT_NAME" == "workflow_dispatch" || -z "$BEFORE_SHA" || "$BEFORE_SHA" =~ ^0+$ ]]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed="$(git diff --name-only "$BEFORE_SHA" "$HEAD_SHA")"
+          if printf '%s\n' "$changed" | grep -Eq '^(dexora/bench/|dexora/migrate\.py$|dexora/index\.py$|fixture-synth/|bench/|scripts/gen-synth\.py$|\.github/workflows/bench\.yml$)'; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+  synthetic:
+    # P7-A: project-owned synthetic Java only. No third-party code, no Apktool/AAPT on any input.
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Install SDK build tools (platform 35, build-tools 35.0.0)
+        run: bash scripts/android-setup.sh static
+      - name: Fetch pinned baksmali jars (SHA-256 verified, fail closed)
+        run: python3 -m dexora.bench.tools bench/tools.json "$RUNNER_TEMP/baksmali"
+      - name: P7-A synthetic mutation suite and gate
+        run: python3 -m dexora.bench.run synthetic --sdk "$ANDROID_HOME" --baksmali "$RUNNER_TEMP/baksmali" --out out-synth
+      - name: Upload the report only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dexora-p7-synthetic
+          path: |
+            out-synth/synthetic-report.json
+            out-synth/synthetic-report.md
+          if-no-files-found: warn
+          retention-days: 14
