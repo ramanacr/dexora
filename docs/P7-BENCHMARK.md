@@ -55,7 +55,12 @@ Local run (R8 8.6.2-dev from build-tools 35.0.0, platform 35, JDK 21 `javac`), s
 | baseline | 41 | 1 | 23 | 7/8 | 97.62% | 64.06% | 1.39% |
 | pinned | 51 | 0 | 13 | 8/8 | 100% | 79.69% | 0% |
 
-Gate: **GO** (0 wrong, all ten operators scored). CI results are recorded below once the job has run.
+Gate: **GO** (0 wrong, all ten operators scored).
+
+CI run [50067793573](https://github.com/ramanacr/dexora/actions/runs/50067793573) at `3fbe1c8` (ubuntu-24.04,
+same SDK tools): artifact `dexora-p7-synthetic` (id 17123596297, zip SHA-256
+`55774015f5ee43cb484e8066f602c209c6cc4b00d3919de903ccc63123953c99`) reports verdict **GO**, no failed gates, 24
+pairs, and counts identical to the local table above for all three strategies (154.8 s, peak RSS 35 MB).
 
 Per operator, Dexora rejects 3 of 7 `add_decoy` cases (an exact copy elsewhere is a tie, so it refuses rather than
 guess) and 1 `inline_call` case; the baseline loses every `change_unrelated_string` case (its string subset breaks)
