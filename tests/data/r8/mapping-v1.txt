@@ -1,0 +1,28 @@
+# compiler: R8
+# compiler_version: 8.7.18
+# min_api: 23
+# pg_map_id: 1a2b3c4
+# common_typos_disable
+# {"id":"com.android.tools.r8.mapping","version":"2.2"}
+com.ex.Service -> a.a:
+# {"id":"sourceFile","fileName":"Service.java"}
+    java.lang.String name -> a
+    1:3:java.lang.String load(com.ex.Repo,int):10:12 -> a
+    4:4:void com.ex.Util.helper():20:20 -> a
+    4:4:java.lang.String load(com.ex.Repo,int):13 -> a
+    5:6:boolean isReady():30:31 -> b
+    7:7:void sizeChanges(int):40:40 -> c
+    8:8:void gone():50:50 -> d
+    9:9:void inlinedLater():60:60 -> e
+    10:10:void stripped():70:70 -> f
+    11:11:void lambda$start$0(java.lang.String[]):80:80 -> g
+    12:12:void dup():90:90 -> h
+    13:13:void dup():91:91 -> i
+    14:14:void moveMe(long):100:100 -> j
+com.ex.Repo -> a.b:
+    1:1:void <init>():5:5 -> <init>
+com.ex.Kt$WhenMappings -> a.c:
+    1:1:void <clinit>():1:1 -> <clinit>
+com.ex.Gen -> a.d:
+# {"id":"com.android.tools.r8.synthesized"}
+    1:1:void run():1:1 -> a

@@ -1,0 +1,13 @@
+# compiler: R8
+# {"id":"com.android.tools.r8.mapping","version":"2.2"}
+com.ex.Service -> b.x:
+    1:3:java.lang.String load(com.ex.Repo,int):10:12 -> q
+    4:5:boolean isReady():30:31 -> r
+    6:6:void sizeChanges(int,int):40:40 -> s
+    7:7:void com.ex.Service.inlinedLater():60:60 -> r
+    7:7:boolean isReady():32 -> r
+    12:12:void dup():90:90 -> h
+com.ex.Other -> b.y:
+    1:1:void moveMe(long):100:100 -> a
+com.ex.Repo -> b.z:
+    1:1:void <init>():5:5 -> <init>
