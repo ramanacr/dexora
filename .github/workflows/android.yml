@@ -52,9 +52,17 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
+    env:
+      # Maven Central rate-limits shared runners (HTTP 429); back off longer instead of failing.
+      MAVEN_ARGS: -Daether.connector.http.retryHandler.count=8 -Daether.connector.http.retryHandler.interval=15000
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Cache Maven repository (plugins and pinned audit dependencies only)
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ~/.m2/repository
+          key: dexora-audit-m2-${{ hashFiles('scripts/apktool-audit-pom.xml') }}-dependency-3.8.1-cyclonedx-2.9.1
       - name: Verify released Apktool archive and resolve published dependencies
         shell: bash
         run: |

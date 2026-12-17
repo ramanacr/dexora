@@ -41,6 +41,11 @@ Synthetic trees (unit tests), 7 targets:
 | selector | 5 | 0 | 2 |
 | fingerprint | 7 | 0 | 0 |
 
+Real Apktool-decoded trees in CI (P0 Android integration run 50029906727, both repeats identical)
+give the same table: fingerprint 7/0/0, selector 5/0/2, pinned 2/0/5; all seven migrated specs
+applied; the migrated P0 spec on v2 kept its semantic selector, rebuilt to 24 px on the emulator,
+and "BETA: OFF" stayed visible. The real decoded v2 tree is in `tests/data/fixture-v2-decoded/`.
+
 The decoy scores 0.5 against the flag's 1.0 (margin 0.5). If the decoy is given the flag's
 call-site context, fingerprinting rejects rather than guessing (unit-tested).
 
