@@ -356,8 +356,12 @@ def connect(db_path):
     """Read-only connection; schema version must match."""
     uri = Path(db_path).resolve().as_uri() + '?mode=ro'
     con = sqlite3.connect(uri, uri=True)
-    version = con.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
-    _require(version and version[0] == str(SCHEMA_VERSION), 'Unsupported index schema version')
+    try:
+        version = con.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
+        _require(version and version[0] == str(SCHEMA_VERSION), 'Unsupported index schema version')
+    except BaseException:
+        con.close()
+        raise
     return con
 
 

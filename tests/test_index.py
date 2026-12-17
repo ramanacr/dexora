@@ -19,6 +19,11 @@ class IndexTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.tmp = Path(self.temp.name)
 
+    def open(self, db):
+        con = index.connect(db)
+        self.addCleanup(con.close)
+        return con
+
     def build(self, tree=SYNTHETIC, name='a.db'):
         db = self.tmp / name
         digest = index.build(tree, db)
@@ -26,7 +31,7 @@ class IndexTests(unittest.TestCase):
 
     def test_summary_and_manifest(self):
         db, _ = self.build()
-        con = index.connect(db)
+        con = self.open(db)
         s = index.summary(con)
         self.assertEqual((s['package'], s['label'], s['min_sdk'], s['target_sdk'], s['version_code']),
                          ('com.dexora.fixture', 'Dexora Fixture', '23', '35', '1'))
@@ -38,7 +43,7 @@ class IndexTests(unittest.TestCase):
 
     def test_methods_shapes_and_refs(self):
         db, _ = self.build()
-        con = index.connect(db)
+        con = self.open(db)
         self.assertEqual(index.methods_by_shape(con, 'Z', 'const/4 0x0|return'), [(CLS, 'useLargeText()Z')])
         self.assertEqual(index.callers(con, CLS + '->useLargeText()Z'), [(CLS, 'onCreate(Landroid/os/Bundle;)V')])
         self.assertEqual(index.string_usages(con, 'MODE: LARGE'), [(CLS, 'onCreate(Landroid/os/Bundle;)V')])
@@ -71,7 +76,7 @@ class IndexTests(unittest.TestCase):
         p.write_text(p.read_text().replace('Dexora Fixture', 'Dexora Verified'))
         db, after = self.build(tree, 'c.db')
         self.assertNotEqual(before, after)
-        self.assertEqual(index.summary(index.connect(db))['label'], 'Dexora Verified')
+        self.assertEqual(index.summary(self.open(db))['label'], 'Dexora Verified')
 
     def test_apk_file_name_does_not_change_digest(self):
         tree = self.tmp / 'renamed'
@@ -82,7 +87,7 @@ class IndexTests(unittest.TestCase):
 
     def test_read_only_connection(self):
         db, _ = self.build()
-        con = index.connect(db)
+        con = self.open(db)
         with self.assertRaises(sqlite3.OperationalError):
             con.execute('DELETE FROM methods')
 
@@ -115,7 +120,7 @@ class IndexTests(unittest.TestCase):
 
     def test_synthetic_tree_matches_fixture_expectations(self):
         db, _ = self.build()
-        self.assertEqual(index.fixture_facts(index.connect(db)), index.expected_fixture_facts(False))
+        self.assertEqual(index.fixture_facts(self.open(db)), index.expected_fixture_facts(False))
 
     def test_copy_text_tree_excludes_binaries(self):
         tree = self.tmp / 'src'
@@ -135,7 +140,7 @@ class IndexTests(unittest.TestCase):
     @unittest.skipUnless((REAL / 'AndroidManifest.xml').is_file(), 'real decoded fixture not captured')
     def test_real_decoded_fixture(self):
         db, _ = self.build(REAL, 'real.db')
-        con = index.connect(db)
+        con = self.open(db)
         self.assertEqual(index.summary(con)['label'], 'Dexora Fixture')
         self.assertEqual(index.methods_by_shape(con, 'Z', 'const/4 0x0|return'), [(CLS, 'useLargeText()Z')])
         self.assertEqual(index.callers(con, CLS + '->useLargeText()Z'), [(CLS, 'onCreate(Landroid/os/Bundle;)V')])
