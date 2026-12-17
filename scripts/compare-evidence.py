@@ -24,6 +24,15 @@ def compare(root, runtime=True):
         if hashes[0]!=hashes[1]:
             raise SystemExit(f'Non-reproducible decoded contents: {stage}')
         print(stage, hashes[0])
+    for key in ('original','roundtrip','patched'):
+        entries=[r.get('index',{}).get(key) for r in reports]
+        if any(not e or e.get('facts')!='PASS' for e in entries):
+            raise SystemExit(f'Missing index evidence: {key}')
+        if entries[0]['digest']!=entries[1]['digest']:
+            raise SystemExit(f'Non-reproducible index: {key}')
+        print('index', key, entries[0]['digest'])
+    if reports[0]['index']['original']['digest']!=reports[0]['index']['roundtrip']['digest']:
+        raise SystemExit('Roundtrip index differs from original index')
     if reports[0]['tools']!=reports[1]['tools']:
         raise SystemExit('Tool provenance differs between repeats')
     print('PASS: two clean fixture integrations; matching decoded semantic fingerprints')

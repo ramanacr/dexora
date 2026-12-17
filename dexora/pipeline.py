@@ -4,7 +4,7 @@ No third-party APK input is accepted. Use a dedicated emulator, never a personal
 import argparse, hashlib, json, os, re, shutil, subprocess, tempfile, time, zipfile
 from pathlib import Path
 import xml.etree.ElementTree as ET
-from . import core
+from . import core, index
 
 ROOT=Path(__file__).resolve().parents[1]
 PASSWORD='dexora-fixture-only'
@@ -62,6 +62,13 @@ def runtime(adb, serial, apk, patched):
     raise RuntimeError('UI assertions failed: '+str(last))
 
 
+def index_and_check(decoded, db, patched):
+    digest=index.build(decoded,db); con=index.connect(db)
+    try: facts=index.fixture_facts(con)
+    finally: con.close()
+    core.require(facts==index.expected_fixture_facts(patched),'Index facts differ from fixture expectations: '+json.dumps(facts,sort_keys=True))
+    return {'digest':digest,'facts':'PASS'}
+
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--sdk',default=os.getenv('ANDROID_SDK_ROOT') or os.getenv('ANDROID_HOME'))
@@ -106,12 +113,17 @@ def main(argv=None):
             original=out/'original.apk'; report['stages']['original']=sign(w/'unsigned.apk',original); record()
             def decode(apk,directory): run(java_jar(apktool)+['d','-f','-o',directory,apk])
             for name,patched in [('roundtrip',False),('patched',True)]:
-                decoded=w/name; decode(original,decoded); m=core.apply(decoded,apply_patch=patched)
+                decoded=w/name; decode(original,decoded)
+                if name=='roundtrip':
+                    index.copy_text_tree(decoded,out/'decoded-original')
+                    report['index']={'original':index_and_check(decoded,out/'index-original.db',False)}; record()
+                m=core.apply(decoded,apply_patch=patched)
                 expected_snapshot=core.content_snapshot(decoded)
                 unsigned=w/(name+'-unsigned.apk'); run(java_jar(apktool)+['b',decoded,'-o',unsigned])
                 dest=out/(name+'.apk'); report['stages'][name]=sign(unsigned,dest)
                 check=w/(name+'-check'); decode(dest,check); core.verify(check,m,patched)
                 core.require(core.content_snapshot(check)==expected_snapshot,'Unexpected decoded smali or resource difference')
+                report['index'][name]=index_and_check(check,out/f'index-{name}.db',patched)
                 report['stages'][name]['decoded_postconditions']='PASS'; report['stages'][name]['decoded_content_files']=len(expected_snapshot); report['stages'][name]['semantic_sha256']=hashlib.sha256(json.dumps({'manifest':m,'content':expected_snapshot},sort_keys=True).encode()).hexdigest(); record()
             if a.emulator:
                 report['phase']='runtime'; record()
