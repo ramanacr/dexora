@@ -380,6 +380,22 @@ def digest(db_path):
     return h.hexdigest()
 
 
+def diff(db_a, db_b):
+    """Row-level difference per table: {table: {'removed': [...], 'added': [...]}}; unchanged tables omitted."""
+    a, b = connect(db_a), connect(db_b)
+    try:
+        tables = [r[0] for r in a.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
+        out = {}
+        for t in tables:
+            ra = {json.dumps(r) for r in a.execute(f'SELECT * FROM "{t}"')}
+            rb = {json.dumps(r) for r in b.execute(f'SELECT * FROM "{t}"')}
+            if ra != rb:
+                out[t] = {'removed': sorted(json.loads(x) for x in ra - rb), 'added': sorted(json.loads(x) for x in rb - ra)}
+        return out
+    finally:
+        a.close(); b.close()
+
+
 # ---------------------------------------------------------------- queries
 def string_usages(con, text):
     """Methods that load the exact string literal."""

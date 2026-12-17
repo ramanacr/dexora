@@ -4,10 +4,11 @@ No third-party APK input is accepted. Use a dedicated emulator, never a personal
 import argparse, hashlib, json, os, re, shutil, subprocess, tempfile, time, zipfile
 from pathlib import Path
 import xml.etree.ElementTree as ET
-from . import core, index
+from . import core, index, transform
 
 ROOT=Path(__file__).resolve().parents[1]
 PASSWORD='dexora-fixture-only'
+SPEC=ROOT/'specs'/'p0-fixture.json'
 APKTOOL_SHA256='66cf4524a4a45a7f56567d08b2c9b6ec237bcdd78cee69fd4a59c8a0243aeafa'
 
 def run(args, *, capture=False):
@@ -117,13 +118,21 @@ def main(argv=None):
                 if name=='roundtrip':
                     index.copy_text_tree(decoded,out/'decoded-original')
                     report['index']={'original':index_and_check(decoded,out/'index-original.db',False)}; record()
-                m=core.apply(decoded,apply_patch=patched)
+                pre=w/(name+'-pre.db'); index.build(decoded,pre)
+                if patched:
+                    spec=transform.load(SPEC); applied=transform.apply(spec,decoded,pre); m=applied['manifest']
+                    report['transform']={'spec':SPEC.relative_to(ROOT).as_posix(),'resolved':applied['resolved']}; record()
+                else:
+                    m=core.apply(decoded,apply_patch=False)
                 expected_snapshot=core.content_snapshot(decoded)
                 unsigned=w/(name+'-unsigned.apk'); run(java_jar(apktool)+['b',decoded,'-o',unsigned])
                 dest=out/(name+'.apk'); report['stages'][name]=sign(unsigned,dest)
                 check=w/(name+'-check'); decode(dest,check); core.verify(check,m,patched)
                 core.require(core.content_snapshot(check)==expected_snapshot,'Unexpected decoded smali or resource difference')
                 report['index'][name]=index_and_check(check,out/f'index-{name}.db',patched)
+                if patched:
+                    post=out/f'index-{name}.db'; transform.verify(spec,check,post,m)
+                    report['transform']['changed_tables']=sorted(transform.check_diff(spec,applied['resolved'],pre,post)); report['transform']['postconditions']='PASS'
                 report['stages'][name]['decoded_postconditions']='PASS'; report['stages'][name]['decoded_content_files']=len(expected_snapshot); report['stages'][name]['semantic_sha256']=hashlib.sha256(json.dumps({'manifest':m,'content':expected_snapshot},sort_keys=True).encode()).hexdigest(); record()
             if a.emulator:
                 report['phase']='runtime'; record()
