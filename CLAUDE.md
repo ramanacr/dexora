@@ -105,7 +105,7 @@ Commit cadence:
 
 ## Current next action
 
-Owner gave **GO for P0-D, gates binding** on 17 December 2026 (recorded in `docs/P0-INTEGRATION.md`). Remaining before merge: push the audit commits (this session's GitHub identity got 403 push_denied), confirm full CI (unit 4/4, Android 7/7) on the pushed head, inspect `native-fingerprints.json` (status MATCH) in the dependency-evidence artifact, post the GO and evidence on issue #4 and close it, recheck PR #1 head/checks, mark ready and merge. P1 requires a separate owner GO.
+P0 gates satisfied: owner GO for P0-D (gates binding) and full CI green at `5c61c96`. Merge PR #1 using the owner-authorised permission, confirm the merge commit, close issue #4. Then stop: P1 requires a separate owner GO. The binding gates (static glibc LGPL relinking, full NOTICE bundle, legal review, native advisories) apply before any redistribution, production use or untrusted input.
 
 ## CI trigger efficiency
 
@@ -170,4 +170,6 @@ When complete, update `docs/P0-INTEGRATION.md`, issue #4 and this handoff; run f
 - Unknown/bounded: exact fork commit for the Jul 2025 AAPT2 binaries (no matching public branch in iBotPeaches/platform_frameworks_base; versions also differ from android-16.0.0_r3). Full static-link closure not publicly obtainable.
 - Deferred gates (before redistribution/production/untrusted input): static glibc LGPL relinking, full NOTICE bundle, legal review, native advisories (OSV: Expat 2.6.4 → 40, libpng 1.6.44 → 13 records).
 - Recommendation: GO for P0 closure with those gates binding. **Owner GO received 17 Dec 2026 ("GO for P0-D, gates binding").**
-- Blocker: push from this session refused (403, push_denied for the session's GitHub identity). Local commits on `feature/p0-foundation` ahead of origin `b8b1339`: `666d115` (audit) plus the GO-record commit. Merge only after push + green full CI.
+- Push fixed by owner; `666d115` and `5c61c96` pushed (lease on `b8b1339`).
+- Full CI at `5c61c96`: unit run 50022498786 (changes + 4 core jobs) success; Android integration run 50022498787 attempt 2 success, 8/8 jobs. Attempt 1 `dependency-evidence` failed only because Maven Central returned HTTP 429 while resolving maven-dependency-plugin; the failed job was re-run unchanged and passed.
+- Evidence artifact 17099929346 (SHA-256 70d07904d4b3bd4f93d574c3d8d05f0b690014aefad4a5a77deb4e34ec53721c, independently matched): `native-fingerprints.json` MATCH for all 10 AAPT binaries, `prebuilt-source-match.json` MATCH, OSV 29 components, only Guava GHSA-xxph-c9ww-hj94 (unchanged). Runtime artifact 17101461147 reports 14/14/24 actual px = expected.
