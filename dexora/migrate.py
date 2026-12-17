@@ -14,8 +14,10 @@ behind helpers, or joined by look-alike decoys. Three strategies are compared pe
 Each outcome is `correct`, `wrong` (resolved to a method other than the ground truth) or `rejected`
 (failed closed). `wrong` is the outcome that must never happen.
 """
+from collections import Counter
+from functools import lru_cache
 from pathlib import Path
-import argparse, json, sys, tempfile
+import argparse, json, math, re, sys, tempfile
 
 from . import core, index, transform
 
@@ -23,6 +25,11 @@ MIN_SCORE = 0.5
 MIN_MARGIN = 0.25
 CONTEXT_WINDOW = 6  # instructions after a call site whose strings describe how the result is used
 WEIGHTS = {'shape': 0.25, 'strings': 0.25, 'call_context': 0.5}
+# P7 generic (op-free) matcher. Set on calibration pairs only; see docs/P7-BENCHMARK.md.
+GENERIC_WEIGHTS = {'shape': 0.25, 'strings': 0.25, 'call_context': 0.25, 'api': 0.25}
+API_PREFIXES = ('Landroid/', 'Landroidx/', 'Ljava/', 'Ljavax/', 'Lkotlin/')
+NGRAM = 3
+_OBJ = re.compile(r'\[*L[^;]+;')
 require = core.require
 Rejected = core.Rejected
 
@@ -39,25 +46,96 @@ def _jaccard(a, b):
     return 1.0 if not a and not b else len(a & b) / len(a | b)
 
 
-def methods(con):
-    """All methods with semantic features: own strings and call-site context strings."""
-    rows = con.execute('SELECT id, class, name, descriptor, returns, shape FROM methods ORDER BY class, descriptor').fetchall()
-    ms = [dict(zip(('id', 'class', 'name', 'descriptor', 'returns', 'shape'), r)) for r in rows]
+@lru_cache(maxsize=None)
+def normalize_type(t, keep):
+    """`L` for an object type that looks R8-obfuscated (every path segment at most 2 chars) and is not kept."""
+    dims = len(t) - len(t.lstrip('['))
+    base = t[dims:]
+    if not base.startswith('L') or base in keep:
+        return t
+    return '[' * dims + 'L' if all(len(seg) <= 2 for seg in base[1:-1].split('/')) else t
+
+
+@lru_cache(maxsize=None)
+def normalize_descriptor(desc, keep):
+    """Normalise every object type in a `(params)ret` descriptor (a leading method name is dropped)."""
+    desc = desc[desc.index('('):]
+    return _OBJ.sub(lambda m: normalize_type(m[0], keep), desc)
+
+
+def features(con, keep=frozenset()):
+    """All methods with semantic features: strings, call-site context strings, opcode histogram and n-grams,
+    framework/library callees, access flags and the obfuscation-normalised descriptor. Set-based SQL only."""
+    rows = con.execute('SELECT id, class, name, descriptor, returns, shape, access, instruction_count FROM methods '
+                       'ORDER BY class, descriptor').fetchall()
+    ms = [dict(zip(('id', 'class', 'name', 'descriptor', 'returns', 'shape', 'access', 'instruction_count'), r)) for r in rows]
+    by_id = {m['id']: m for m in ms}
     for m in ms:
-        m['strings'] = {t for (t,) in con.execute("SELECT target FROM refs WHERE method_id=? AND kind='string'", (m['id'],))}
+        m['strings'], m['call_context'], m['api_callees'] = set(), set(), set()
+        m['norm_desc'] = normalize_descriptor(m['descriptor'], keep)
+    for mid, t in con.execute("SELECT method_id, target FROM refs WHERE kind='string'"):
+        by_id[mid]['strings'].add(t)
+    for mid, t in con.execute("SELECT method_id, target FROM refs WHERE kind='invoke'"):
+        if t.startswith(API_PREFIXES):
+            by_id[mid]['api_callees'].add(t)
     by_member = {_member(m): m for m in ms}
+    for callee, t in con.execute("SELECT r.target, s.target FROM refs r JOIN refs s ON s.method_id=r.method_id "
+                                 "AND s.kind='string' AND s.idx>r.idx AND s.idx<=r.idx+? WHERE r.kind='invoke'",
+                                 (CONTEXT_WINDOW,)):
+        if callee in by_member:
+            by_member[callee]['call_context'].add(t)
+    ops = {}
+    for mid, op in con.execute('SELECT method_id, opcode FROM instructions ORDER BY method_id, idx'):
+        ops.setdefault(mid, []).append(op)
     for m in ms:
-        ctx = set()
-        for caller, idx in con.execute("SELECT method_id, idx FROM refs WHERE kind='invoke' AND target=?", (_member(m),)):
-            ctx |= {t for (t,) in con.execute("SELECT target FROM refs WHERE method_id=? AND kind='string' AND idx>? AND idx<=?",
-                                               (caller, idx, idx + CONTEXT_WINDOW))}
-        m['call_context'] = ctx
+        seq = ops.get(m['id'], [])
+        m['opcodes'] = Counter(seq)
+        m['ngrams'] = Counter(tuple(seq[i:i + NGRAM]) for i in range(len(seq) - NGRAM + 1))
+        m['api_callees'] = frozenset(m['api_callees'])
     return ms, by_member
+
+
+methods = features  # P5 callers
 
 
 def score(a, b):
     return round(WEIGHTS['shape'] * (a['shape'] == b['shape']) + WEIGHTS['strings'] * _jaccard(a['strings'], b['strings'])
                  + WEIGHTS['call_context'] * _jaccard(a['call_context'], b['call_context']), 4)
+
+
+def _cosine(a, b):
+    if not a and not b:
+        return 1.0
+    dot = sum(v * b.get(k, 0) for k, v in a.items())
+    na, nb = math.sqrt(sum(v * v for v in a.values())), math.sqrt(sum(v * v for v in b.values()))
+    return dot / (na * nb) if na and nb else 0.0
+
+
+def _multiset_jaccard(a, b):
+    if not a and not b:
+        return 1.0
+    keys = a.keys() | b.keys()
+    return sum(min(a.get(k, 0), b.get(k, 0)) for k in keys) / sum(max(a.get(k, 0), b.get(k, 0)) for k in keys)
+
+
+def generic_score(a, b):
+    w = GENERIC_WEIGHTS
+    shape_sim = 0.5 * _cosine(a['opcodes'], b['opcodes']) + 0.5 * _multiset_jaccard(a['ngrams'], b['ngrams'])
+    return round(w['shape'] * shape_sim + w['strings'] * _jaccard(a['strings'], b['strings'])
+                 + w['call_context'] * _jaccard(a['call_context'], b['call_context'])
+                 + w['api'] * _jaccard(a['api_callees'], b['api_callees']), 4)
+
+
+def match_method(old, new_methods, *, keep=frozenset()):
+    """Op-free P7 matcher: hard filter on the obfuscation-normalised descriptor (return + parameters), then a
+    unique best score >= MIN_SCORE leading by >= MIN_MARGIN. Returns (method, evidence) or (None, evidence)."""
+    want = normalize_descriptor(old['descriptor'], keep)
+    cands = [m for m in new_methods if normalize_descriptor(m['descriptor'], keep) == want]
+    ranked = sorted(((generic_score(old, m), _member(m)) for m in cands), key=lambda x: (-x[0], x[1]))
+    evidence = {'candidates': [{'member': mem, 'score': s} for s, mem in ranked[:5]], 'candidate_count': len(ranked)}
+    if not ranked or ranked[0][0] < MIN_SCORE or (len(ranked) > 1 and ranked[0][0] - ranked[1][0] < MIN_MARGIN):
+        return None, evidence
+    return next(m for m in cands if _member(m) == ranked[0][1]), evidence
 
 
 def _precondition(op, m):
