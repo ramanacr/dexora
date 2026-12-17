@@ -1,0 +1,8 @@
+{
+  "spec_version": 1,
+  "package": "com.dexora.fixture",
+  "description": "Must be rejected: selector matches more than one method.",
+  "operations": [
+    {"op": "replace_string_literal", "target": {"returns": "V"}, "expect": "UNCHANGED: READY", "value": "UNCHANGED: X"}
+  ]
+}

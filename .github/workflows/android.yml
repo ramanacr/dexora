@@ -101,7 +101,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python3 -m dexora.pipeline --sdk "$ANDROID_HOME" --apktool-jar "$RUNNER_TEMP/dexora-tools/apktool.jar" --output out-ci 2>&1 | tee evidence/pipeline.log
+          python3 -m dexora.pipeline --sdk "$ANDROID_HOME" --apktool-jar "$RUNNER_TEMP/dexora-tools/apktool.jar" --matrix specs/regression --output out-ci 2>&1 | tee evidence/pipeline.log
       - name: Upload static evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

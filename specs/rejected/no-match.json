@@ -1,0 +1,8 @@
+{
+  "spec_version": 1,
+  "package": "com.dexora.fixture",
+  "description": "Must be rejected: no method matches the selector.",
+  "operations": [
+    {"op": "set_boolean_return", "target": {"returns": "Z", "shape": "const/4 0x1|return"}, "expect": true, "value": false}
+  ]
+}

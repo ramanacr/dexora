@@ -1,0 +1,13 @@
+{
+  "spec_version": 1,
+  "package": "com.dexora.fixture",
+  "description": "Regression: all three operation kinds in one spec, two of them in the same smali file.",
+  "operations": [
+    {"op": "set_string_resource", "name": "app_name", "expect": "Dexora Fixture", "value": "Dexora Combined"},
+    {"op": "set_boolean_return",
+     "target": {"returns": "Z", "shape": "const/4 0x0|return", "called_by": {"uses_string": "MODE: LARGE"}},
+     "expect": false, "value": true},
+    {"op": "replace_string_literal", "target": {"uses_string": "UNCHANGED: READY"},
+     "expect": "UNCHANGED: READY", "value": "UNCHANGED: ALL", "count": 1}
+  ]
+}

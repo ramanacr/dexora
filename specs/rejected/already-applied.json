@@ -1,0 +1,9 @@
+{
+  "spec_version": 1,
+  "package": "com.dexora.fixture",
+  "description": "Must be rejected: boolean precondition does not hold (flag already false, spec expects true).",
+  "operations": [
+    {"op": "set_boolean_return",
+     "target": {"returns": "Z", "called_by": {"uses_string": "MODE: LARGE"}}, "expect": true, "value": false}
+  ]
+}

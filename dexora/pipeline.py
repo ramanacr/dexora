@@ -23,10 +23,22 @@ def binary(folder,name):
 
 def java_jar(path): return ['java','-jar',path]
 
-def verify_ui(xml, patched, density, font_scale):
+def ui_expect(spec=None):
+    """Visible UI state implied by a spec applied to the original fixture."""
+    e={'label':core.OLD_NAME,'large':False,'marker':'UNCHANGED: READY'}
+    for op in (spec or {}).get('operations',[]):
+        if op['op']=='set_string_resource' and op['name']=='app_name' and not op.get('qualifier'): e['label']=op['value']
+        elif op['op']=='set_boolean_return': e['large']=op['value']
+        elif op['op']=='replace_string_literal' and op['expect']==e['marker']: e['marker']=op['value']
+        else: raise core.Rejected('No UI expectation for operation: '+op['op'])
+    return e
+
+def verify_ui(xml, expect, density, font_scale):
     core.require(abs(font_scale-1.0)<0.001,'Font scale must be 1.0 for pixel comparison')
+    if isinstance(expect,bool): expect=ui_expect(transform.load(SPEC) if expect else None)  # P0 contract
+    patched=expect['large']
     expected_mode='MODE: LARGE' if patched else 'MODE: DEFAULT'
-    expected={core.NEW_NAME if patched else core.OLD_NAME,expected_mode,'UNCHANGED: READY'}
+    expected={expect['label'],expected_mode,expect['marker']}
     nodes=list(ET.fromstring(xml).iter('node'))
     core.require(expected <= {n.get('text') for n in nodes},'UI labels differ')
     modes=[n for n in nodes if n.get('text')==expected_mode and n.get('package')==core.PACKAGE]
@@ -37,7 +49,7 @@ def verify_ui(xml, patched, density, font_scale):
     core.require(abs(actual-expected_px)<=0.5,'Actual TextView size differs')
     return {'actual_px':actual,'expected_px':expected_px,'density_dpi':density,'font_scale':font_scale}
 
-def runtime(adb, serial, apk, patched):
+def runtime(adb, serial, apk, expect):
     prefix=[adb,'-s',serial]
     core.require(run(prefix+['shell','getprop','ro.kernel.qemu'],capture=True).strip()=='1','Target is not an emulator')
     scale=float(run(prefix+['shell','settings','get','system','font_scale'],capture=True).strip())
@@ -53,7 +65,7 @@ def runtime(adb, serial, apk, patched):
         xml=run(prefix+['exec-out','cat','/sdcard/dexora-window.xml'],capture=True)
         apk.with_suffix('.xml').write_text(xml,encoding='utf-8')
         try:
-            evidence=verify_ui(xml,patched,density,scale)
+            evidence=verify_ui(xml,expect,density,scale)
         except (core.Rejected,ET.ParseError) as exc:
             last=exc; time.sleep(1); continue
         screenshot=subprocess.run([str(x) for x in prefix+['exec-out','screencap','-p']],check=True,capture_output=True,timeout=30).stdout
@@ -62,6 +74,17 @@ def runtime(adb, serial, apk, patched):
         return evidence
     raise RuntimeError('UI assertions failed: '+str(last))
 
+
+def rebuild_equivalent(spec, resolved, applied_db, post_db):
+    """After rebuild+re-decode, the index must equal the applied tree's index, except raw-byte hashes of
+    XML resource files the spec rewrote (Apktool re-encodes them; canonical content is checked separately)."""
+    xml={r['file'] for op,r in zip(spec['operations'],resolved) if op['op']=='set_string_resource'}
+    d=index.diff(applied_db,post_db)
+    core.require(set(d)<={'files','meta'},'Rebuilt index differs from applied index: '+','.join(sorted(d)))
+    core.require(all(r[0]=='source_digest' for r in d.get('meta',{}).get('removed',[])+d.get('meta',{}).get('added',[])),'Index metadata differs after rebuild')
+    files=sorted({r[0] for r in d.get('files',{}).get('removed',[])+d.get('files',{}).get('added',[])})
+    core.require(set(files)<=xml,'Rebuilt file differs from applied file: '+','.join(sorted(set(files)-xml)))
+    return files
 
 def index_and_check(decoded, db, patched):
     digest=index.build(decoded,db); con=index.connect(db)
@@ -77,6 +100,7 @@ def main(argv=None):
     parser.add_argument('--build-tools',default='35.0.0'); parser.add_argument('--platform',default='35')
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--emulator',help='Explicit emulator serial, e.g. emulator-5554')
+    parser.add_argument('--matrix',type=Path,help='Directory of regression specs (P4), each built, signed and verified')
     a=parser.parse_args(argv)
     out=a.output.resolve(); out.mkdir(parents=True,exist_ok=False)
     report={'status':'FAILED_OR_INCOMPLETE','stages':{},'tools':{'build_tools':a.build_tools,'platform':a.platform},'runtime':'NOT_RUN','phase':'preflight'}
@@ -134,11 +158,35 @@ def main(argv=None):
                     post=out/f'index-{name}.db'; transform.verify(spec,check,post,m)
                     report['transform']['changed_tables']=sorted(transform.check_diff(spec,applied['resolved'],pre,post)); report['transform']['postconditions']='PASS'
                 report['stages'][name]['decoded_postconditions']='PASS'; report['stages'][name]['decoded_content_files']=len(expected_snapshot); report['stages'][name]['semantic_sha256']=hashlib.sha256(json.dumps({'manifest':m,'content':expected_snapshot},sort_keys=True).encode()).hexdigest(); record()
+            matrix_specs=sorted(a.matrix.resolve().glob('*.json')) if a.matrix else []
+            if a.matrix: core.require(matrix_specs,'Regression matrix is empty')
+            report['matrix']={}
+            for sp in matrix_specs:
+                name='v-'+sp.stem; core.require(re.fullmatch(r'v-[a-z0-9-]{1,40}',name) is not None,'Invalid matrix spec name')
+                vspec=transform.load(sp); expect=ui_expect(vspec)
+                decoded=w/name; decode(original,decoded); pre=w/(name+'-pre.db'); index.build(decoded,pre)
+                applied=transform.apply(vspec,decoded,pre); m=applied['manifest']
+                applied_db=w/(name+'-applied.db'); index.build(decoded,applied_db); expected_snapshot=core.content_snapshot(decoded)
+                unsigned=w/(name+'-unsigned.apk'); run(java_jar(apktool)+['b',decoded,'-o',unsigned])
+                dest=out/(name+'.apk'); entry=sign(unsigned,dest)
+                check=w/(name+'-check'); decode(dest,check)
+                core.require(core.content_snapshot(check)==expected_snapshot,f'{name}: unexpected decoded difference after rebuild')
+                post=w/(name+'-post.db'); post_digest=index.build(check,post)
+                reencoded=rebuild_equivalent(vspec,applied['resolved'],applied_db,post)
+                transform.verify(vspec,check,post,m); changed=sorted(transform.check_diff(vspec,applied['resolved'],pre,post))
+                entry.update(spec=sp.relative_to(ROOT).as_posix() if sp.is_relative_to(ROOT) else sp.name,resolved=applied['resolved'],changed_tables=changed,reencoded_xml=reencoded,
+                             index_digest=post_digest,ui_expect=expect,decoded_postconditions='PASS',
+                             semantic_sha256=hashlib.sha256(json.dumps({'manifest':m,'content':expected_snapshot},sort_keys=True).encode()).hexdigest())
+                report['matrix'][name]=entry; record()
             if a.emulator:
                 report['phase']='runtime'; record()
+                p0=transform.load(SPEC)
                 for name in ('original','roundtrip','patched'):
-                    report['stages'][name]['font_readback']=runtime(adb,a.emulator,out/(name+'.apk'),name=='patched')
+                    report['stages'][name]['font_readback']=runtime(adb,a.emulator,out/(name+'.apk'),ui_expect(p0 if name=='patched' else None))
                     report['stages'][name]['ui_smoke']='PASS'; record()
+                for name,entry in report['matrix'].items():
+                    entry['font_readback']=runtime(adb,a.emulator,out/(name+'.apk'),entry['ui_expect'])
+                    entry['ui_smoke']='PASS'; record()
                 report['runtime']='PASS'
             report['status']='PASS' if report['runtime']=='PASS' else 'STATIC_PASS_RUNTIME_NOT_RUN'
             report['phase']='complete'

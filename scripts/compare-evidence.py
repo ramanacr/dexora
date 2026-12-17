@@ -39,6 +39,18 @@ def compare(root, runtime=True):
     if any(json.dumps(t,sort_keys=True)!=json.dumps(transforms[0],sort_keys=True) for t in transforms):
         raise SystemExit('Non-reproducible transform resolution')
     print('transform', transforms[0]['spec'], transforms[0]['changed_tables'])
+    matrices=[r.get('matrix') or {} for r in reports]
+    if len(matrices[0])<4 or sorted(matrices[0])!=sorted(matrices[1]):
+        raise SystemExit('Regression matrix missing or differs between repeats')
+    for name in sorted(matrices[0]):
+        a,b=matrices[0][name],matrices[1][name]
+        for e in (a,b):
+            if e.get('decoded_postconditions')!='PASS' or (runtime and e.get('ui_smoke')!='PASS'):
+                raise SystemExit(f'Missing regression evidence: {name}')
+        for k in ('semantic_sha256','index_digest','resolved','changed_tables','ui_expect'):
+            if json.dumps(a.get(k),sort_keys=True)!=json.dumps(b.get(k),sort_keys=True):
+                raise SystemExit(f'Non-reproducible regression result: {name} {k}')
+        print('matrix', name, a['semantic_sha256'])
     if reports[0]['tools']!=reports[1]['tools']:
         raise SystemExit('Tool provenance differs between repeats')
     print('PASS: two clean fixture integrations; matching decoded semantic fingerprints')
