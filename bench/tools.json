@@ -1,0 +1,14 @@
+{
+  "_comment": "Pinned P7 tools. SHA-256 computed once from the files, cross-checked against each repository's published .sha1 (17 Dec 2026). Downloads fail closed on mismatch. Used only inside CI runners; never redistributed.",
+  "baksmali": {
+    "version": "3.0.9",
+    "licence": "BSD-3-Clause (smali); Apache-2.0 (guava, jcommander)",
+    "jars": [
+      {"name": "smali-baksmali-3.0.9.jar", "url": "https://dl.google.com/android/maven2/com/android/tools/smali/smali-baksmali/3.0.9/smali-baksmali-3.0.9.jar", "sha256": "e7d0166945565a87f3997d1aea8779202dbb6cb0585a39ee20bab8a2f5ba87f6", "sha1_published": "7cb3b3026b4fdf178bad1ac48f235fe41147561a"},
+      {"name": "smali-dexlib2-3.0.9.jar", "url": "https://dl.google.com/android/maven2/com/android/tools/smali/smali-dexlib2/3.0.9/smali-dexlib2-3.0.9.jar", "sha256": "8b547506f62f91d74b70f4beb4989b99e1ff61fc50b2525e9796ca35f0a351dc", "sha1_published": "ce8ab6d577bf076a67614c92157e92122b539dc3"},
+      {"name": "smali-util-3.0.9.jar", "url": "https://dl.google.com/android/maven2/com/android/tools/smali/smali-util/3.0.9/smali-util-3.0.9.jar", "sha256": "4673762894ba4156081fc5c642f74d6e78aef8b1a9c7702d691e3171d8cc1153", "sha1_published": "0ec9105899e5634ef710454bdd7102cea9c8565b"},
+      {"name": "guava-31.1-android.jar", "url": "https://repo1.maven.org/maven2/com/google/guava/guava/31.1-android/guava-31.1-android.jar", "sha256": "32ac2ed709d96d278b5d2e3e5cea178fa4939939c525fb647532f013308db309", "sha1_published": "9222c47cc3ae890f07f7c961bbb3cb69050fe4aa"},
+      {"name": "jcommander-1.64.jar", "url": "https://repo1.maven.org/maven2/com/beust/jcommander/1.64/jcommander-1.64.jar", "sha256": "156be736199c990321d9ff77090b199629cfc9865e2d6c13f7cd291bb1641817", "sha1_published": "456a985ac9b12d34820e4d5de063b2c2fc43ed5a"}
+    ]
+  }
+}

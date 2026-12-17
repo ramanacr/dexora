@@ -1,0 +1,60 @@
+"""Ground-truth labels for one version pair, from two R8 mappings and (optionally) the v2 source tree.
+
+Identity of a method is its original class + name + descriptor. Labels per obfuscated v1 member:
+- matchable: identity present exactly once in v2's DEX; v2_member is its obfuscated v2 member.
+- changed:   same original class + name in v2 with another descriptor, or same name + descriptor in another class.
+- deleted:   absent from v2's mapping (incl. inline frames) and from v2's source; the correct outcome is rejection.
+- no_truth:  synthetic, duplicated identity, present in v2 source but not in v2's DEX, or no source to decide.
+"""
+from collections import Counter
+from dataclasses import dataclass
+from typing import Literal
+
+from .mapping import obf_member
+
+
+@dataclass(frozen=True)
+class Label:
+    kind: Literal['matchable', 'deleted', 'changed', 'no_truth']
+    v2_member: str | None = None
+
+
+def is_synthetic(orig_class, orig_name):
+    simple = orig_class.rsplit('.', 1)[-1]
+    return (orig_name.startswith(('lambda$', 'access$', '$')) or orig_name.endswith('$default')
+            or '$$' in orig_class or '-$$' in orig_class or simple.endswith('$WhenMappings')
+            or '$$' in orig_name or 'ExternalSynthetic' in orig_class)
+
+
+def _real(mp):
+    return [x for x in mp.methods if not x.inlined]
+
+
+def label_pair(m1, m2, src2_methods):
+    ident = lambda x: (x.orig_class, x.orig_name, x.orig_desc)
+    r1, r2 = _real(m1), _real(m2)
+    members1 = {}
+    for x in r1:
+        members1.setdefault(ident(x), set()).add(obf_member(m1, x))
+    members2 = {}
+    for x in r2:
+        members2.setdefault(ident(x), set()).add(obf_member(m2, x))
+    cls_name2 = {(x.orig_class, x.orig_name) for x in r2}
+    name_desc2 = Counter((x.orig_name, x.orig_desc) for x in r2)
+    any2 = {(x.orig_class, x.orig_name) for x in m2.methods}  # includes inline frames
+    out = {}
+    for x in r1:
+        key = obf_member(m1, x)
+        i = ident(x)
+        if x.synthesized or is_synthetic(x.orig_class, x.orig_name) or len(members1[i]) > 1:
+            out[key] = Label('no_truth'); continue
+        if i in members2:
+            v2 = members2[i]
+            out[key] = Label('matchable', next(iter(v2))) if len(v2) == 1 else Label('no_truth')
+            continue
+        if (x.orig_class, x.orig_name) in cls_name2 or name_desc2[(x.orig_name, x.orig_desc)]:
+            out[key] = Label('changed'); continue
+        if src2_methods is None or (x.orig_class, x.orig_name) in any2 or (x.orig_class, x.orig_name) in src2_methods:
+            out[key] = Label('no_truth'); continue
+        out[key] = Label('deleted')
+    return out
