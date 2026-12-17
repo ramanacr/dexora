@@ -116,3 +116,47 @@ First verify the revised CI gate on the workflow-change commits and the followin
 - For docs-only pushes, the small changes job still runs and passes; the expensive unit matrix and Android build/emulator jobs are skipped. Do not claim the workflow itself is absent.
 - Keep `workflow_dispatch` as an explicit full run. A workflow-file change itself must trigger the corresponding pipeline.
 - Verify this behavior from actual workflow jobs after a docs-only checkpoint. Do not skip tests for code, test, fixture, script or relevant workflow changes.
+
+## Handoff checkpoint — 17 December 2026
+
+### Exact repository state
+
+- Repository: https://github.com/ramanacr/dexora
+- Active working branch: `feature/p0-foundation` (all P0 changes belong here; do not commit to `main`).
+- PR #1: https://github.com/ramanacr/dexora/pull/1 — open, draft, base `main`.
+- Branch HEAD before this handoff update: `7fd4372895f296eb4138ee9401bd9369bfd031fc`.
+- That HEAD commit changes only this handoff file. The workflow definitions and P0 audit work are already committed on this branch.
+- PR is reported mergeable, but it is not merged. No reviews or inline review threads are recorded.
+- Issue #4 remains open: https://github.com/ramanacr/dexora/issues/4.
+
+### CI path-gate verification
+
+At HEAD `7fd4372895f296eb4138ee9401bd9369bfd031fc`, both push-triggered workflows completed successfully:
+
+- Android integration run [49793405497](https://github.com/ramanacr/dexora/actions/runs/49793405497): `changes` succeeded; `dependency-evidence`, `static`, `compare-static`, `runtime` and `compare-runtime` were skipped.
+- Unit run [49793405452](https://github.com/ramanacr/dexora/actions/runs/49793405452): `changes` succeeded; `core` was skipped.
+
+This is direct evidence that this docs-only push runs the lightweight gate and skips the expensive test/build/emulator jobs. It is not a fresh code test. The last recorded full code validation remains commit `9870d94ed513d77de7c48610a7648a2b399a6c3f`: 11/11 jobs passed (unit 4/4, Android integration 7/7). Re-run full CI for any subsequent code, test, fixture, script or workflow change.
+
+### Current audit disposition
+
+- P0 fixture implementation and repeatability checks have passed on the previously validated code head.
+- The latest native audit is documented in `docs/P0-INTEGRATION.md` and in issue #4 comments.
+- AOSP Android 16 AAPT2 host build recipe declares static dependencies including libandroidfw, libutils, liblog, libcutils, libexpat, libziparchive, libpng, libbase, libprotobuf-cpp-full, libz, libbuildversion, libidmap2_policies and libc++_static. AAPT1 also has native dependencies including libexpat.
+- AOSP Expat package metadata explicitly flags special licensing conditions and directs downstream users to consult package owners and opensource-licensing@google.com. libpng metadata lists mixed license kinds.
+- These recipes are not proof of the exact objects/versions statically linked into the packaged executables. The upstream binary source identity checks do not provide a complete per-binary SBOM, reproducible build record or linker/toolchain attestation.
+- The pinned Apktool JAR and embedded AAPT/framework binaries are downloaded to temporary CI storage; they are not committed or uploaded by the current P0 workflow. This is a current-scope non-redistribution fact, not a final legal determination.
+- Exact native static-link component/version/notice closure and the Expat licensing disposition remain unresolved. P0-D is NOT closed. Keep PR #1 draft; do not merge or start P1.
+
+### Next action for Claude Code
+
+Continue P0-D only. First inspect the exact current files and issue comments, then seek primary-source evidence and a defensible licensing disposition for Expat and the mixed-license native dependencies. Build a per-asset table for AAPT1, each AAPT2 platform binary and framework assets: path, hash, upstream source/tag/commit, build recipe, declared dependencies, available notices, exact binary provenance confidence, use in the P0 workflow, and unresolved items. Do not invent exact transitive versions from a source build recipe. If a legal interpretation is required, identify the question and evidence for qualified counsel rather than claiming a legal clearance.
+
+When complete, update `docs/P0-INTEGRATION.md`, issue #4 and this handoff; run focused tests, full unit tests and relevant CI; inspect artifacts; then re-evaluate P0-D. Do not mark the issue complete or merge until the audit gate has a defensible disposition. Owner has already authorised merge after all gates pass; no need to ask again. P1 still requires a separate owner GO.
+
+### Session verification record
+
+- Tests run in this handoff checkpoint: none locally; this was a documentation-only change.
+- CI actually run at the pre-handoff HEAD: two workflow runs listed above; lightweight gates passed and heavy jobs were skipped.
+- Latest full code CI evidence: 11/11 passed at `9870d94`, as recorded in the existing issue history and PR description.
+- Files to update next: primarily `docs/P0-INTEGRATION.md`, issue #4, and this `CLAUDE.md`.
