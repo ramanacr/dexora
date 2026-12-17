@@ -33,6 +33,12 @@ def compare(root, runtime=True):
         print('index', key, entries[0]['digest'])
     if reports[0]['index']['original']['digest']!=reports[0]['index']['roundtrip']['digest']:
         raise SystemExit('Roundtrip index differs from original index')
+    transforms=[r.get('transform') for r in reports]
+    if not all(t and t.get('postconditions')=='PASS' for t in transforms):
+        raise SystemExit('Missing transform postconditions')
+    if any(json.dumps(t,sort_keys=True)!=json.dumps(transforms[0],sort_keys=True) for t in transforms):
+        raise SystemExit('Non-reproducible transform resolution')
+    print('transform', transforms[0]['spec'], transforms[0]['changed_tables'])
     if reports[0]['tools']!=reports[1]['tools']:
         raise SystemExit('Tool provenance differs between repeats')
     print('PASS: two clean fixture integrations; matching decoded semantic fingerprints')

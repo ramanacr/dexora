@@ -48,10 +48,10 @@ def target(root):
     require(len(matches)==1, 'Expected exactly one fixture class')
     return matches[0]
 
-def change_method(source, before, after):
+def change_method(source, before, after, cls=CLASS, method=METHOD):
     require(before in (0,1) and after in (0,1), 'Boolean constants only')
-    require(re.search(r'^\.class\s+[^\n]*\s'+re.escape(CLASS)+r'\s*$',source,re.M), 'Unexpected class descriptor')
-    pattern = r'(?m)^\.method[^\n]*\s'+re.escape(METHOD)+r'\s*\n([\s\S]*?)^\.end method\s*$'
+    require(re.search(r'^\.class\s+[^\n]*\s'+re.escape(cls)+r'\s*$',source,re.M), 'Unexpected class descriptor')
+    pattern = r'(?m)^\.method[^\n]*\s'+re.escape(method)+r'\s*\n([\s\S]*?)^\.end method\s*$'
     matches=list(re.finditer(pattern,source)); require(len(matches)==1,'Method missing or ambiguous')
     m=matches[0]; body=m.group(1)
     meaningful=[]

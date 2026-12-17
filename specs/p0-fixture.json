@@ -1,0 +1,11 @@
+{
+  "spec_version": 1,
+  "package": "com.dexora.fixture",
+  "description": "P0 fixture patch expressed as a P2 spec: rebrand and enable large text. The method is selected semantically, not by name.",
+  "operations": [
+    {"op": "set_string_resource", "name": "app_name", "expect": "Dexora Fixture", "value": "Dexora Verified"},
+    {"op": "set_boolean_return",
+     "target": {"returns": "Z", "shape": "const/4 0x0|return", "called_by": {"uses_string": "MODE: LARGE"}},
+     "expect": false, "value": true}
+  ]
+}
